@@ -6,8 +6,8 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D n1 : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform sampler2D n2 : hint_normal, repeat_enable, filter_linear_mipmap;
-uniform vec3 shallow : source_color = vec3(0.24, 0.36, 0.30);
-uniform vec3 deep : source_color = vec3(0.05, 0.13, 0.14);
+uniform vec3 shallow : source_color = vec3(0.36, 0.66, 0.66);
+uniform vec3 deep : source_color = vec3(0.12, 0.38, 0.46);
 uniform float flow = 0.35;
 
 void fragment() {

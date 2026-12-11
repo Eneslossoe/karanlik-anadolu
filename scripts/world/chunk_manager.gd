@@ -14,8 +14,6 @@ const COUNT := TerrainGen.HALF * 2 / TerrainGen.CHUNK  ## chunks per side
 var world: Node
 var tg: TerrainGen
 var terrain_mat: ShaderMaterial
-var grass_mat: ShaderMaterial
-var grass_mesh: ArrayMesh
 var chunks := {}            ## Vector2i -> {"low", "high", "far", "res": {}, "grass", "resources": []}
 var _timer := 0.0
 var view_dist := 450.0
@@ -39,9 +37,6 @@ func setup(p_world: Node, p_tg: TerrainGen) -> void:
 	terrain_mat.set_shader_parameter("detail_tex", AssetLibrary.noise_tex())
 	terrain_mat.set_shader_parameter("water_level", TerrainGen.WATER)
 	terrain_mat.set_shader_parameter("settlement", TerrainGen.SETTLEMENT)
-	grass_mat = ShaderMaterial.new()
-	grass_mat.shader = load("res://assets/shaders/grass.gdshader")
-	grass_mesh = _make_grass_mesh()
 	for cz in COUNT:
 		for cx in COUNT:
 			var key := Vector2i(cx, cz)
@@ -128,7 +123,7 @@ func is_loaded(k: Vector2i) -> bool:
 func _load(k: Vector2i) -> void:
 	var ch: Dictionary = chunks[k]
 	var hi := MeshInstance3D.new()
-	hi.mesh = tg.build_chunk_mesh(k.x, k.y, 1)
+	hi.mesh = tg.build_chunk_mesh(k.x, k.y, 2)
 	hi.material_override = terrain_mat
 	add_child(hi)
 	ch.high = hi
@@ -189,9 +184,9 @@ func _build_far(k: Vector2i) -> void:
 	var by_model := {}
 	for id in ch.resources:
 		var r: Dictionary = world.resources[id]
-		if r.t == "berry_bush" or r.t == "mushroom":
+		if r.t in ["berry_bush", "mushroom", "pebbles", "fiber_plant"]:
 			continue
-		by_model.get_or_add(r.t, []).append(id)
+		by_model.get_or_add(world.resource_model(id), []).append(id)
 	if by_model.is_empty():
 		return
 	var holder := Node3D.new()
@@ -218,66 +213,52 @@ func _build_far(k: Vector2i) -> void:
 	ch.far = holder
 	holder.visible = ch.high == null
 
+## Ground decoration (Quaternius grass, flowers, ferns, pebbles) as one
+## MultiMesh per decoration type per chunk, each with its own cull distance.
 func _build_grass(k: Vector2i) -> void:
 	var ch: Dictionary = chunks[k]
+	var holder := Node3D.new()
+	holder.name = "Decor%d_%d" % [k.x, k.y]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(k.x, k.y, tg.seed))
-	var target := int(TerrainGen.CHUNK * TerrainGen.CHUNK * 0.9 * grass_density)
-	var xfs: Array[Transform3D] = []
-	var cols: Array[Color] = []
 	var x0 := k.x * TerrainGen.CHUNK - TerrainGen.HALF
 	var z0 := k.y * TerrainGen.CHUNK - TerrainGen.HALF
-	for i in target:
-		var x := x0 + rng.randf() * TerrainGen.CHUNK
-		var z := z0 + rng.randf() * TerrainGen.CHUNK
-		if tg.slope_at(x, z) > 0.2 or tg.river_dist(x, z) < 9.0:
+	for id in AssetLibrary.DECOR:
+		var d: Dictionary = AssetLibrary.DECOR[id]
+		var fm := _far_mesh(id)
+		if fm[0] == null:
 			continue
-		var f := tg.forest.get_noise_2d(x * 3.0, z * 3.0)
-		if f < -0.35 and rng.randf() < 0.7:
+		var target := int(TerrainGen.CHUNK * TerrainGen.CHUNK * d.density * grass_density)
+		var xfs: Array[Transform3D] = []
+		for i in target:
+			var x := x0 + rng.randf() * TerrainGen.CHUNK
+			var z := z0 + rng.randf() * TerrainGen.CHUNK
+			if tg.slope_at(x, z) > 0.28 or tg.river_dist(x, z) < 8.0:
+				continue
+			var f := tg.forest.get_noise_2d(x, z)
+			if d.get("forest", false) and f < 0.1:
+				continue
+			if f < -0.35 and rng.randf() < 0.6:
+				continue
+			if tg.in_settlement(x, z, -12.0) and rng.randf() < 0.85:
+				continue
+			var s: float = d.scale * rng.randf_range(0.75, 1.3)
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
+			xfs.append(Transform3D(b, Vector3(x, tg.height_at(x, z) - 0.04, z)) * fm[1])
+		if xfs.is_empty():
 			continue
-		if tg.in_settlement(x, z, -14.0) and rng.randf() < 0.8:
-			continue
-		var y := tg.height_at(x, z)
-		var s := rng.randf_range(0.6, 1.4)
-		xfs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.3), s)), Vector3(x, y - 0.03, z)))
-		var dry := clampf(0.5 + f, 0.0, 1.0)
-		cols.append(Color(0.55, 0.62, 0.45).lerp(Color(1.0, 0.92, 0.7), dry))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = grass_mesh
-	mm.instance_count = xfs.size()
-	for i in xfs.size():
-		mm.set_instance_transform(i, xfs[i])
-		mm.set_instance_color(i, cols[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = grass_mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = GRASS_R
-	mmi.visibility_range_end_margin = 15.0
-	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	add_child(mmi)
-	ch.grass = mmi
-
-## A grass tuft: 5 tapered blades. UV.y = 0 at root, 1 at tip (used for wind).
-func _make_grass_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3
-	for b in 5:
-		var a := rng.randf() * TAU
-		var off := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
-		var h := rng.randf_range(0.35, 0.6)
-		var w := 0.05
-		var side := Vector3(cos(a), 0, sin(a)) * w
-		var lean := Vector3(-sin(a), 0, cos(a)) * rng.randf_range(0.05, 0.15)
-		var p0 := off - side
-		var p1 := off + side
-		var p2 := off + lean + Vector3(0, h, 0)
-		st.set_uv(Vector2(0, 0)); st.add_vertex(p0)
-		st.set_uv(Vector2(1, 0)); st.add_vertex(p1)
-		st.set_uv(Vector2(0.5, 1)); st.add_vertex(p2)
-	st.generate_normals()
-	return st.commit()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = fm[0]
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, xfs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = d.range
+		mmi.visibility_range_end_margin = 10.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		holder.add_child(mmi)
+	add_child(holder)
+	ch.grass = holder

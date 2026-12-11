@@ -22,7 +22,7 @@ var tpp := false
 var head: Node3D
 var arm: SpringArm3D
 var cam: Camera3D
-var visual: PlayerVisual
+var visual: CharacterModel
 var nameplate: Label3D
 
 var _yaw := 0.0
@@ -55,7 +55,7 @@ func _ready() -> void:
 	cs.shape = cap
 	cs.position.y = 0.9
 	add_child(cs)
-	visual = PlayerVisual.new()
+	visual = CharacterModel.new()
 	visual.outfit = background
 	add_child(visual)
 	head = Node3D.new()
@@ -203,6 +203,7 @@ func damage(amount: float, msg: String) -> void:
 	stats.health -= amount
 	if msg != "":
 		Game.toast(msg)
+		visual.play_oneshot("hit")
 	if stats.health <= 0.0:
 		_respawn()
 
@@ -210,6 +211,7 @@ func _respawn() -> void:
 	Game.toast("Bayıldın... Doğma noktasında uyandın.")
 	global_position = spawn_point + Vector3(0, 0.5, 0)
 	velocity = Vector3.ZERO
+	visual.play_oneshot("getup")
 	stats.health = 60.0
 	stats.hunger = maxf(stats.hunger, 40.0)
 	stats.thirst = maxf(stats.thirst, 40.0)

@@ -15,17 +15,23 @@ const STORAGE_INV := 30
 const REACH := 6.0
 
 const RES_TYPES := {
-	"olive_tree":   {"name": "Zeytin Ağacı", "item": "wood", "per_hit": 2, "hp": 8, "respawn": 600.0,
+	"common_tree":  {"name": "Meşe Ağacı", "item": "wood", "per_hit": 2, "hp": 8, "respawn": 600.0,
 		"skill": "woodcutting", "tool": "axe", "verb": "Odun kes"},
-	"cypress_tree": {"name": "Servi Ağacı", "item": "wood", "per_hit": 2, "hp": 10, "respawn": 600.0,
+	"pine":         {"name": "Karaçam", "item": "wood", "per_hit": 2, "hp": 9, "respawn": 600.0,
 		"skill": "woodcutting", "tool": "axe", "verb": "Odun kes"},
-	"boulder":      {"name": "Kireçtaşı Kaya", "item": "stone", "per_hit": 2, "hp": 10, "respawn": 900.0,
+	"twisted_tree": {"name": "Yaşlı Zeytin", "item": "wood", "per_hit": 3, "hp": 10, "respawn": 800.0,
+		"skill": "woodcutting", "tool": "axe", "verb": "Odun kes"},
+	"dead_tree":    {"name": "Kuru Ağaç", "item": "wood", "per_hit": 2, "hp": 4, "respawn": 500.0,
+		"skill": "woodcutting", "tool": "axe", "verb": "Odun topla"},
+	"rock":         {"name": "Kireçtaşı Kaya", "item": "stone", "per_hit": 2, "hp": 10, "respawn": 900.0,
 		"skill": "mining", "tool": "pick", "verb": "Taş kır"},
-	"rock_cluster": {"name": "Taş Yığını", "item": "stone", "per_hit": 1, "hp": 5, "respawn": 600.0,
-		"skill": "mining", "tool": "pick", "verb": "Taş topla"},
+	"pebbles":      {"name": "Çakıl Taşları", "item": "stone", "per_hit": 1, "hp": 2, "respawn": 400.0,
+		"skill": "mining", "verb": "Taş topla"},
 	"berry_bush":   {"name": "Yaban Meyvesi Çalısı", "item": "berries", "per_hit": 1, "hp": 4,
-		"respawn": 420.0, "skill": "foraging", "bonus": {"fiber": 2}, "verb": "Topla"},
-	"mushroom":     {"name": "Porçini Mantarı", "item": "mushroom", "per_hit": 2, "hp": 2,
+		"respawn": 420.0, "skill": "foraging", "bonus": {"fiber": 1}, "verb": "Topla"},
+	"fiber_plant":  {"name": "Lifli Bitki", "item": "fiber", "per_hit": 2, "hp": 3,
+		"respawn": 360.0, "skill": "foraging", "verb": "Lif topla"},
+	"mushroom":     {"name": "Mantar", "item": "mushroom", "per_hit": 2, "hp": 2,
 		"respawn": 480.0, "skill": "foraging", "verb": "Topla"},
 }
 const LOOT := {"flatbread": 3, "empty_skin": 1, "berries": 3}
@@ -123,9 +129,9 @@ func _build_environment() -> void:
 	env = Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.32, 0.47, 0.68)
-	sm.sky_horizon_color = Color(0.72, 0.72, 0.68)
-	sm.ground_horizon_color = Color(0.55, 0.52, 0.45)
+	sm.sky_top_color = Color(0.30, 0.55, 0.85)
+	sm.sky_horizon_color = Color(0.75, 0.84, 0.9)
+	sm.ground_horizon_color = Color(0.7, 0.75, 0.75)
 	sm.ground_bottom_color = Color(0.2, 0.18, 0.15)
 	sm.sun_angle_max = 20.0
 	sm.sky_curve = 0.12
@@ -139,7 +145,7 @@ func _build_environment() -> void:
 	env.tonemap_exposure = 1.0
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.68, 0.7, 0.72)
+	env.fog_light_color = Color(0.72, 0.8, 0.88)
 	env.fog_density = 0.0016
 	env.fog_aerial_perspective = 0.6
 	env.fog_sky_affect = 0.3
@@ -152,7 +158,7 @@ func _build_environment() -> void:
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.05
+	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.05
 	we.environment = env
 	add_child(we)
@@ -226,10 +232,10 @@ func _build_backdrop() -> void:
 	for i in 14:
 		var a := TAU * i / 14.0 + rng.randf_range(-0.1, 0.1)
 		var r := rng.randf_range(300.0, 360.0)
-		var n := AssetLibrary.instance("mountain_peak")
-		var s := rng.randf_range(1.0, 1.8)
-		n.transform = Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.4, s, s * 1.4)),
-			Vector3(cos(a) * r, 10.0, sin(a) * r))
+		var n := AssetLibrary.instance(AssetLibrary.VARIANTS.rock[i % 3])
+		var s := rng.randf_range(32.0, 48.0)
+		n.transform = Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.5, s, s * 1.5)),
+			Vector3(cos(a) * r, -6.0, sin(a) * r))
 		for mi in n.find_children("*", "GeometryInstance3D", true, false):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(n)
@@ -237,68 +243,93 @@ func _build_backdrop() -> void:
 func _gen_resources() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = tg.seed * 31 + 7
-	var tries := 9000
-	for i in tries:
+	for i in 11000:
 		var x := rng.randf_range(-TerrainGen.HALF + 30, TerrainGen.HALF - 30)
 		var z := rng.randf_range(-TerrainGen.HALF + 30, TerrainGen.HALF - 30)
 		if tg.in_settlement(x, z, 6.0) or tg.river_dist(x, z) < 13.0:
 			continue
+		var h := tg.height_at(x, z)
 		var slope := tg.slope_at(x, z)
 		var forest := tg.forest.get_noise_2d(x, z)
 		var rocky := 1.0 - smoothstep(30.0, 110.0, Vector2(x, z).distance_to(TerrainGen.ROCKY))
-		var t := ""
 		var roll := rng.randf()
-		if rocky > 0.2 and roll < 0.35 * rocky:
-			t = "boulder" if rng.randf() < 0.6 else "rock_cluster"
+		var t := ""
+		if rocky > 0.25:
+			if roll < 0.18 * rocky:
+				t = "rock"
+			elif roll < 0.26 * rocky:
+				t = "pebbles"
+			elif roll < 0.29 * rocky and slope < 0.3:
+				t = "dead_tree"
 		elif slope > 0.35:
-			continue
-		elif forest > 0.15 and roll < 0.55:
-			t = "cypress_tree" if rng.randf() < 0.45 else "olive_tree"
-		elif forest > -0.1 and roll < 0.06:
-			t = "olive_tree"
-		elif roll < 0.03:
-			t = "berry_bush"
-		elif forest > 0.05 and roll < 0.62:
-			t = "berry_bush"
-		elif forest > 0.2 and roll < 0.7:
-			t = "mushroom"
-		elif roll < 0.05:
-			t = "rock_cluster"
+			if roll < 0.08:
+				t = "rock"
+		elif forest > 0.18:
+			if roll < 0.42:
+				t = "pine" if h > 13.0 or rng.randf() < 0.3 else "common_tree"
+			elif roll < 0.47:
+				t = "mushroom"
+			elif roll < 0.52:
+				t = "fiber_plant"
+			elif roll < 0.56:
+				t = "berry_bush"
+		elif forest > -0.05:
+			if roll < 0.06:
+				t = "twisted_tree"
+			elif roll < 0.11:
+				t = "common_tree"
+			elif roll < 0.15:
+				t = "berry_bush"
+			elif roll < 0.19:
+				t = "fiber_plant"
+		else:
+			if roll < 0.012:
+				t = "twisted_tree"
+			elif roll < 0.02:
+				t = "dead_tree"
+			elif roll < 0.035:
+				t = "pebbles"
+			elif roll < 0.05:
+				t = "fiber_plant"
 		if t == "":
 			continue
-		var p := Vector3(x, tg.height_at(x, z), z)
 		var near := false
-		for j in range(maxi(0, resources.size() - 60), resources.size()):
-			if Vector2(resources[j].p.x, resources[j].p.z).distance_to(Vector2(x, z)) < 3.5:
+		var min_d := 5.0 if t.ends_with("tree") or t == "pine" else 2.5
+		for j in range(maxi(0, resources.size() - 80), resources.size()):
+			if Vector2(resources[j].p.x, resources[j].p.z).distance_to(Vector2(x, z)) < min_d:
 				near = true
 				break
 		if near:
 			continue
-		var s := rng.randf_range(0.8, 1.25)
-		if t == "boulder":
-			s = rng.randf_range(0.6, 1.6)
-		resources.append({"t": t, "p": p, "y": rng.randf() * TAU, "s": s})
-	# A guaranteed starter grove and rocks near the settlement.
+		resources.append({"t": t, "p": Vector3(x, h, z), "y": rng.randf() * TAU,
+			"s": rng.randf_range(0.8, 1.2), "v": rng.randi() % 8})
+	# Guaranteed starter resources just outside the settlement walls.
 	var c := Vector3(TerrainGen.SETTLEMENT.x, 0, TerrainGen.SETTLEMENT.y)
-	var starter := [["olive_tree", Vector3(58, 0, 8)], ["olive_tree", Vector3(62, 0, -6)],
-		["cypress_tree", Vector3(55, 0, -16)], ["berry_bush", Vector3(52, 0, 2)],
-		["berry_bush", Vector3(50, 0, -9)], ["rock_cluster", Vector3(48, 0, 16)],
-		["boulder", Vector3(60, 0, 22)], ["rock_cluster", Vector3(-52, 0, 10)],
-		["berry_bush", Vector3(-50, 0, -6)], ["olive_tree", Vector3(-58, 0, -14)],
-		["mushroom", Vector3(56, 0, -12)], ["mushroom", Vector3(-55, 0, -18)]]
+	var starter := [["common_tree", Vector3(58, 0, 8)], ["twisted_tree", Vector3(64, 0, -8)],
+		["pine", Vector3(55, 0, -18)], ["berry_bush", Vector3(52, 0, 2)],
+		["fiber_plant", Vector3(50, 0, -9)], ["pebbles", Vector3(48, 0, 16)],
+		["rock", Vector3(60, 0, 22)], ["pebbles", Vector3(-52, 0, 10)],
+		["berry_bush", Vector3(-50, 0, -6)], ["common_tree", Vector3(-58, 0, -14)],
+		["mushroom", Vector3(56, 0, -12)], ["fiber_plant", Vector3(-55, 0, -20)],
+		["dead_tree", Vector3(-48, 0, 24)], ["rock", Vector3(-60, 0, 26)]]
 	for e in starter:
 		var p: Vector3 = c + e[1]
 		p.y = tg.height_at(p.x, p.z)
-		resources.append({"t": e[0], "p": p, "y": rng.randf() * TAU, "s": 1.0})
+		resources.append({"t": e[0], "p": p, "y": rng.randf() * TAU, "s": 1.0, "v": rng.randi() % 8})
 	for id in resources.size():
 		chunks.register_resource(id, resources[id].p)
+
+func resource_model(id: int) -> String:
+	var r: Dictionary = resources[id]
+	return AssetLibrary.model_for(r.t, int(r.get("v", 0)))
 
 func resource_alive(id: int) -> bool:
 	return int(res_hp.get(id, RES_TYPES[resources[id].t].hp)) > 0
 
 func resource_transform(id: int) -> Transform3D:
 	var r: Dictionary = resources[id]
-	return Transform3D(Basis(Vector3.UP, r.y).scaled(Vector3.ONE * r.s), r.p - Vector3(0, 0.1, 0))
+	var sc: float = r.s * float(AssetLibrary.TYPE_SCALE.get(r.t, 1.0))
+	return Transform3D(Basis(Vector3.UP, r.y).scaled(Vector3.ONE * sc), r.p - Vector3(0, 0.1, 0))
 
 func make_resource_node(id: int) -> Node3D:
 	var r: Dictionary = resources[id]
@@ -307,27 +338,23 @@ func make_resource_node(id: int) -> Node3D:
 	body.ref = id
 	body.name = "R%d" % id
 	body.transform = resource_transform(id)
-	var model := AssetLibrary.instance(r.t)
+	var mid := resource_model(id)
+	var model := AssetLibrary.instance(mid)
 	body.add_child(model)
 	var cs := CollisionShape3D.new()
-	if r.t.ends_with("_tree"):
+	if r.t.ends_with("_tree") or r.t == "pine":
 		var cyl := CylinderShape3D.new()
-		cyl.radius = 0.35
+		cyl.radius = 0.45 if r.t != "twisted_tree" else 1.2
 		cyl.height = 4.0
 		cs.shape = cyl
 		cs.position.y = 2.0
-	elif r.t == "mushroom":
-		var sph := SphereShape3D.new()
-		sph.radius = 0.3
-		cs.shape = sph
-		cs.position.y = 0.2
-	elif r.t == "berry_bush":
-		var sph := SphereShape3D.new()
-		sph.radius = 0.7
-		cs.shape = sph
-		cs.position.y = 0.5
+	elif r.t == "rock":
+		cs.shape = AssetLibrary.convex_shape(mid, model)
 	else:
-		cs.shape = AssetLibrary.convex_shape(r.t, model)
+		var sph := SphereShape3D.new()
+		sph.radius = {"pebbles": 0.25, "mushroom": 0.35, "fiber_plant": 0.6, "berry_bush": 0.8}.get(r.t, 0.5)
+		cs.shape = sph
+		cs.position.y = sph.radius * 0.6
 	body.add_child(cs)
 	return body
 

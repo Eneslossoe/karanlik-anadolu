@@ -24,6 +24,10 @@ func _ready() -> void:
 	Net.joined.connect(_on_joined)
 	Net.failed.connect(func(r): _set_status(r))
 	Net.server_lost.connect(func():
+		if _test != "":
+			_check("server_still_connected", false)
+			_finish(_test.to_upper().replace("-", "_"))
+			return
 		return_to_menu()
 		_set_status("Sunucu bağlantısı koptu."))
 	var a := Game.user_args()
@@ -274,13 +278,13 @@ func _run_smoke() -> void:
 	_check("player_on_ground", me.is_on_floor(), str(me.global_position))
 	_check("chunks_streamed", world.chunks.is_loaded(world.chunks.chunk_of(me.global_position)))
 	var inv := world.my_inventory()
-	await _gather("olive", 4)
-	await _gather("boulder", 4)
-	await _gather("berry", 4)
+	await _gather("common", 4)
+	await _gather("rock", 4)
+	await _gather("fiber", 4)
 	_check("gather_wood", inv.count("wood") >= 8, str(inv.count("wood")))
 	_check("gather_stone", inv.count("stone") >= 8, str(inv.count("stone")))
 	_check("gather_fiber", inv.count("fiber") >= 6, str(inv.count("fiber")))
-	await _gather("olive", 4)
+	await _gather("common", 4)
 	await _gather("berry", 2)
 	world._to_server("request_craft", ["stone_axe"])
 	await _wait(0.2)
@@ -338,7 +342,11 @@ func _run_mp_host(n: int) -> void:
 		await _wait(0.5)
 		t += 0.5
 	_check("clients_ready", world.ready_peers.size() == n, "%d/%d" % [world.ready_peers.size(), n])
-	await _wait(14.0)
+	t = 0.0
+	while world.structures.size() < n and t < 40.0:
+		await _wait(0.5)
+		t += 0.5
+	await _wait(1.0)
 	_check("player_nodes", world.players_node.get_child_count() == n + 1, str(world.players_node.get_child_count()))
 	_check("structures_from_clients", world.structures.size() >= n, str(world.structures.size()))
 	for id in world.ready_peers:
@@ -350,7 +358,11 @@ func _run_mp_host(n: int) -> void:
 	var err := world.save_now()
 	_check("host_save", err == OK)
 	DirAccess.remove_absolute(SaveManager.slot_path(world.slot))
-	await _wait(3.0)
+	t = 0.0
+	while world.ready_peers.size() > 0 and t < 40.0:
+		await _wait(0.5)
+		t += 0.5
+	_check("clients_left_cleanly", world.ready_peers.is_empty())
 	_finish("MP_HOST")
 
 func _run_mp_client() -> void:
@@ -370,7 +382,7 @@ func _run_mp_client() -> void:
 	var me: Player = Game.local_player
 	var my := Game.my_id()
 	_check("unique_name", me.display_name != "")
-	await _gather("olive", 2)
+	await _gather("common", 2)
 	await _gather("berry", 2)
 	world._to_server("request_craft", ["stone_axe"])
 	await _wait(0.5)
@@ -394,5 +406,5 @@ func _run_mp_client() -> void:
 		if p != me and p._has_net:
 			others_moving += 1
 	_check("remote_states_received", others_moving == 3, str(others_moving))
-	await _wait(6.0)
+	await _wait(15.0)
 	_finish("MP_CLIENT")

@@ -23,6 +23,40 @@ const MODELS := {
 	"cyclops": "res://assets/models/user/cyclops.glb",
 }
 
+const QUATERNIUS := "res://assets/models/quaternius/nature/%s.gltf"
+
+## Visual variants per resource / decoration type (Quaternius Stylized Nature, CC0).
+const VARIANTS := {
+	"common_tree": ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5"],
+	"pine": ["Pine_1", "Pine_2", "Pine_3", "Pine_4", "Pine_5"],
+	"twisted_tree": ["TwistedTree_1", "TwistedTree_2", "TwistedTree_3", "TwistedTree_4", "TwistedTree_5"],
+	"dead_tree": ["DeadTree_1", "DeadTree_2", "DeadTree_3", "DeadTree_4", "DeadTree_5"],
+	"rock": ["Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3"],
+	"pebbles": ["Pebble_Round_1", "Pebble_Round_2", "Pebble_Square_1", "Pebble_Square_3", "Pebble_Square_5"],
+	"berry_bush": ["Bush_Common_Flowers"],
+	"fiber_plant": ["Plant_1_Big", "Plant_7_Big", "Bush_Common"],
+	"mushroom": ["Mushroom_Common", "Mushroom_Laetiporus"],
+}
+## Uniform scale applied on top of the per-instance random scale.
+const TYPE_SCALE := {"twisted_tree": 0.45, "pebbles": 2.6, "mushroom": 0.9, "rock": 1.0,
+	"dead_tree": 0.8, "fiber_plant": 0.7}
+
+## Ground decoration drawn with MultiMesh (no collision).
+const DECOR := {
+	"Grass_Common_Short": {"density": 0.10, "scale": 0.45, "range": 55.0},
+	"Grass_Wispy_Short": {"density": 0.05, "scale": 0.5, "range": 55.0},
+	"Grass_Common_Tall": {"density": 0.025, "scale": 0.5, "range": 60.0},
+	"Clover_1": {"density": 0.02, "scale": 0.5, "range": 45.0},
+	"Flower_3_Group": {"density": 0.006, "scale": 0.4, "range": 70.0},
+	"Flower_4_Group": {"density": 0.006, "scale": 0.4, "range": 70.0},
+	"Fern_1": {"density": 0.006, "scale": 0.7, "range": 70.0, "forest": true},
+	"Pebble_Round_3": {"density": 0.004, "scale": 1.0, "range": 40.0},
+}
+
+static func model_for(type: String, variant: int) -> String:
+	var v: Array = VARIANTS.get(type, [type])
+	return v[variant % v.size()]
+
 static var _cache := {}
 static var _shape_cache := {}
 static var _noise_tex: NoiseTexture2D
@@ -34,6 +68,13 @@ static func instance(id: String) -> Node3D:
 		var n: Node3D = _cache[id].instantiate()
 		n.name = id
 		return n
+	var qp := QUATERNIUS % id
+	if ResourceLoader.exists(qp):
+		if not _cache.has(id):
+			_cache[id] = load(qp)
+		var q: Node3D = _cache[id].instantiate()
+		q.name = id
+		return q
 	match id:
 		"berry_bush": return _ph_bush()
 		"campfire": return _ph_campfire()
@@ -75,12 +116,14 @@ static func noise_tex() -> NoiseTexture2D:
 	return _noise_tex
 
 static func mat(color: Color, rough := 0.9, triplanar_scale := 0.5) -> StandardMaterial3D:
+	# Stylized: flat colour with a faint large-scale variation.
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.albedo_texture = noise_tex()
 	m.uv1_triplanar = true
-	m.uv1_scale = Vector3.ONE * triplanar_scale
-	m.roughness = rough
+	m.uv1_scale = Vector3.ONE * triplanar_scale * 0.15
+	m.roughness = maxf(rough, 0.85)
+	m.metallic_specular = 0.2
 	return m
 
 static func _mi(mesh: Mesh, material: Material, pos := Vector3.ZERO, rot := Vector3.ZERO) -> MeshInstance3D:
