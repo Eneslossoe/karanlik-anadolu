@@ -13,8 +13,16 @@ func is_server() -> bool:
 func my_id() -> int:
 	return multiplayer.get_unique_id() if multiplayer.multiplayer_peer else 1
 
-func toast(text: String) -> void:
-	notify.emit(text)
+## Shows a message. `text` is a translation key (Turkish source string);
+## `args` fill its %s/%d placeholders and are translated too when they are keys.
+func toast(text: String, args := []) -> void:
+	var t := tr(text)
+	if not args.is_empty():
+		var a := []
+		for x in args:
+			a.append(tr(x) if x is String else x)
+		t = t % a
+	notify.emit(t)
 
 func user_args() -> PackedStringArray:
 	return OS.get_cmdline_user_args()

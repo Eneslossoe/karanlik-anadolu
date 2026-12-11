@@ -28,7 +28,8 @@ const QUATERNIUS := "res://assets/models/quaternius/nature/%s.gltf"
 ## Searched in order for an asset id: <dir>/<id>.gltf, then .fbx.
 const PACK_DIRS := ["res://assets/models/quaternius/nature", "res://assets/models/quaternius/village",
 	"res://assets/models/quaternius/props", "res://assets/models/quaternius/ruins",
-	"res://assets/models/quaternius/survival"]
+	"res://assets/models/quaternius/survival", "res://assets/models/quaternius/weapons",
+	"res://assets/models/quaternius/animals"]
 
 ## Visual variants per resource / decoration type (Quaternius Stylized Nature, CC0).
 const VARIANTS := {

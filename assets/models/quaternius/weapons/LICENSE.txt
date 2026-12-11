@@ -1,0 +1,4 @@
+Quaternius - weapons
+Source: https://quaternius.itch.io/lowpoly-medieval-weapons
+License: CC0 1.0 Universal (Public Domain) - https://creativecommons.org/publicdomain/zero/1.0/
+(Stated on the itch.io page; the zip has no licence file.)

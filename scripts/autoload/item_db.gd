@@ -18,6 +18,16 @@ const ITEMS := {
 		"tool": "axe"},
 	"stone_pick": {"name": "Taş Kazma",     "stack": 1, "color": Color(0.45, 0.45, 0.48),
 		"tool": "pick"},
+	"spear":      {"name": "Mızrak",        "stack": 1, "color": Color(0.5, 0.4, 0.3),
+		"weapon": 22.0, "reach": 2.6},
+	"knife":      {"name": "Çakmaktaşı Bıçak", "stack": 1, "color": Color(0.4, 0.4, 0.45),
+		"weapon": 12.0, "reach": 1.8},
+	"raw_meat":   {"name": "Çiğ Et",        "stack": 20, "color": Color(0.75, 0.3, 0.3),
+		"food": 6.0, "water": 0.0, "sick": 8.0},
+	"cooked_meat": {"name": "Pişmiş Et",    "stack": 20, "color": Color(0.55, 0.3, 0.15),
+		"food": 38.0, "water": 0.0},
+	"hide":       {"name": "Post",          "stack": 20, "color": Color(0.6, 0.5, 0.35)},
+	"wool":       {"name": "Yün",           "stack": 30, "color": Color(0.9, 0.88, 0.8)},
 }
 
 ## Hand crafting recipes.
@@ -25,6 +35,9 @@ const RECIPES := {
 	"stone_axe":  {"cost": {"wood": 3, "stone": 2, "fiber": 2}, "out": 1, "skill": "crafting"},
 	"stone_pick": {"cost": {"wood": 3, "stone": 3, "fiber": 2}, "out": 1, "skill": "crafting"},
 	"empty_skin": {"cost": {"fiber": 6}, "out": 1, "skill": "crafting"},
+	"spear":      {"cost": {"wood": 4, "stone": 1, "fiber": 3}, "out": 1, "skill": "crafting"},
+	"knife":      {"cost": {"stone": 2, "fiber": 1}, "out": 1, "skill": "crafting"},
+	"cooked_meat": {"cost": {"raw_meat": 1, "wood": 1}, "out": 1, "skill": "crafting", "needs": "fire"},
 }
 
 ## Placeable structures. "model" is an AssetLibrary id.
@@ -38,7 +51,7 @@ const BUILDABLES := {
 }
 
 func item_name(id: String) -> String:
-	return ITEMS.get(id, {}).get("name", id)
+	return tr(ITEMS.get(id, {}).get("name", id))
 
 func stack_size(id: String) -> int:
 	return int(ITEMS.get(id, {}).get("stack", 1))

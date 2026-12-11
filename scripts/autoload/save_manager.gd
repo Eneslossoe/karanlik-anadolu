@@ -41,3 +41,37 @@ func list_slots() -> PackedStringArray:
 
 func has_slot(slot: String) -> bool:
 	return FileAccess.file_exists(slot_path(slot))
+
+func delete_slot(slot: String) -> void:
+	DirAccess.remove_absolute(slot_path(slot))
+
+## Lightweight summary for the load screen.
+func slot_info(slot: String) -> Dictionary:
+	var d := load_world(slot)
+	if d.is_empty():
+		return {}
+	return {"slot": slot, "saved_at": str(d.get("saved_at", "")), "seed": int(d.get("seed", 0)),
+		"day": int(d.get("day", 1)), "players": d.get("players", {}).size(),
+		"mtime": FileAccess.get_modified_time(slot_path(slot))}
+
+## All saves, newest first.
+func list_infos() -> Array:
+	var out := []
+	for s in list_slots():
+		var i := slot_info(s)
+		if not i.is_empty():
+			out.append(i)
+	out.sort_custom(func(a, b): return a.mtime > b.mtime)
+	return out
+
+## A slot name not yet used, based on `base`.
+func free_slot(base: String) -> String:
+	base = base.strip_edges().validate_filename()
+	if base == "":
+		base = "dunya"
+	var s := base
+	var n := 2
+	while has_slot(s):
+		s = "%s_%d" % [base, n]
+		n += 1
+	return s

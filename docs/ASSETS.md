@@ -7,7 +7,12 @@
 | `assets/models/quaternius/props/` | Quaternius – Fantasy Props MegaKit (Standard, glTF) | CC0 1.0 | Sandık, varil, kasa, vazo/çömlek (ganimet), kazan, tezgâh, örs, araba, yatak, çit, tuğla molozu, barınak (Stall_Empty) |
 | `assets/models/meshy/` | Kullanıcının Meshy hesabındaki modeller (preview) | Kullanıcıya ait | Kuyu (`well.glb`). Diğerleri projede duruyor ama artık dünyada kullanılmıyor |
 | `assets/models/user/` | Kullanıcının yüklediği Tripo modelleri (golembig, mantar, tekgoz) | Kullanıcıya ait | Ogre ve tepegöz (`ogre.glb`, `cyclops.glb`) kayalık bölgede sabit nirengi noktası. `mushroom.glb` modeli tanımlı ama mantar kaynağı Quaternius modelini kullanıyor |
-| `assets/models/characters/mannequin.glb` | Kullanıcının yüklediği Mannequin rig'i + 10 animasyon GLB'si, `tools/blender/merge_animations.py` ile tek dosyada birleştirildi | Kullanıcıya ait | Tüm oyuncu karakterleri (köken rengine göre boyanıyor) |
+| `assets/models/characters/quaternius/` | Quaternius – Universal Base Characters, Modular Character Outfits – Fantasy, Universal Animation Library (ücretsiz Standard sürümler, quaternius.itch.io). `tools/blender/build_characters.py` ile birleştirildi | CC0 1.0 (`LICENSE_*.txt`) | 4 oyuncu karakteri: erkek/kadın × köylü/korucu kıyafeti, 23 animasyon (yürü, koş, zıpla, eğil, yüz, saldır, topla, vb.) |
+| `assets/models/characters/mannequin.glb` | Kullanıcının yüklediği Mannequin rig'i + animasyonları | Kullanıcıya ait | Yalnızca `get_up` ve `block` animasyonlarının kaynağı (aynı iskelet) |
+| `assets/models/quaternius/animals/` | Quaternius – LowPoly Animated Animals (FBX → GLB, `tools/blender/convert_quaternius_fbx.py`) | CC0 1.0 | Yaban koyunu (Sheep), yaban domuzu (Pig), yaban sığırı (Cow), yaban atı (Horse) |
+| `assets/models/quaternius/weapons/` | Quaternius – LowPoly Medieval Weapons (FBX → GLB) | CC0 1.0 | Elde tutulan aletler: balta, kazma (çekiç), mızrak, bıçak, yay |
+| `assets/audio/` | opengameart.org, ayrıntılı liste `assets/audio/CREDITS.md` (Kenney, qubodup, RandomMind, Thimras …) | CC0 1.0 | Arayüz, adım, toplama, dövüş sesleri; ateş/nehir/kuş/rüzgâr ortam sesleri; 5 müzik |
+| `assets/ui/menu_bg.jpg` | Oyunun kendi ekran görüntüsü | Proje | Ana menü arka planı |
 
 ## Değiştirilen dosyalar
 - `nature/Leaves_TwistedTree_Olive.png`: Quaternius'un kırmızı `Leaves_TwistedTree_C` dokusunun zeytin yeşiline boyanmış hâli. `TwistedTree_*.gltf` ve `Bush_Common.gltf` bu dokuyu kullanacak şekilde düzenlendi (CC0 olduğu için serbest).
@@ -20,4 +25,5 @@
 
 ## Alınamayanlar
 - Quaternius **Ancient Ruins** ve **Survival** paketleri: yalnızca Google Drive'da bulunuyor, indirme kotası doldu (0/55 dosya). Daha sonra yeniden denenebilir.
-- **Kenney.nl:** sunucu otomatik indirmeyi reddetti (403), atlandı.
+- **Kenney.nl:** sunucu otomatik indirmeyi reddetti (403). Kenney'nin ses paketleri bunun yerine opengameart.org'daki CC0 kopyalarından alındı.
+- Koyun ve domuz modellerinde yalnızca `idle` ve `jump` animasyonu var. Yürürken/kaçarken kayarak hareket ediyorlar.

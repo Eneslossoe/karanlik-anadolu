@@ -1,60 +1,121 @@
 class_name CharacterModel
 extends Node3D
-## Animated player character: user supplied rigged mannequin with merged clips
-## (tools/blender/merge_animations.py). Tinted per background.
-## Falls back to the procedural PlayerVisual placeholder if the model is missing.
+## Animated player character built from Quaternius CC0 kits
+## (tools/blender/build_characters.py): base body + outfit + hair + Universal
+## Animation Library clips. Outfit follows the background, body follows `look`.
+## Holds the equipped tool in the right hand. Falls back to the procedural
+## PlayerVisual placeholder if the model is missing.
 
-const MODEL := "res://assets/models/characters/mannequin.glb"
-const TINT := {"hunter": Color(0.45, 0.36, 0.24), "artisan": Color(0.72, 0.55, 0.34),
-	"gatherer": Color(0.45, 0.55, 0.32), "warrior": Color(0.62, 0.24, 0.18)}
-## Logical state -> substring of the clip name.
-const CLIPS := {"idle": "idle", "walk": "walk_1", "sprint": "sprint", "jump": "jump",
-	"action": "attack", "hit": "hit", "getup": "get_up", "crouch": "crouch"}
-const LOOPING := ["idle", "walk", "sprint", "crouch"]
+const DIR := "res://assets/models/characters/quaternius/"
+const OUTFIT := {"hunter": "ranger", "warrior": "ranger", "artisan": "peasant", "gatherer": "peasant"}
+## Logical state -> clip name in the GLB.
+const CLIPS := {"idle": "idle", "walk": "walk", "jog": "jog", "sprint": "sprint", "jump": "jump",
+	"jump_start": "jump_start", "land": "jump_land", "action": "attack", "punch": "punch",
+	"gather": "interact", "pickup": "pickup", "hit": "hit", "getup": "get_up", "death": "death",
+	"crouch": "crouch_idle", "crouch_walk": "crouch_walk", "roll": "roll", "swim": "swim",
+	"swim_idle": "swim_idle", "sit": "sit", "work": "kneel_work", "block": "block",
+	"armed_idle": "sword_idle"}
+const LOOPING := ["idle", "armed_idle", "walk", "jog", "sprint", "jump", "crouch", "crouch_walk", "swim", "swim_idle", "sit", "work"]
+## Held tool models (Quaternius Medieval Weapons, CC0).
+const TOOLS := {"stone_axe": "Axe_Small", "stone_pick": "Hammer_Small", "spear": "Spear",
+	"bow": "Bow_Wooden", "knife": "Dagger"}
 
 var outfit := "gatherer"
+var look := "m"
+var hair_seed := ""
+const HAIR := [Color(0.16, 0.1, 0.06), Color(0.08, 0.06, 0.05), Color(0.3, 0.18, 0.09), Color(0.12, 0.08, 0.05)]
 var anim: AnimationPlayer
+var skeleton: Skeleton3D
 var _fallback: PlayerVisual
 var _meshes: Array[GeometryInstance3D] = []
-var _names := {}
 var _state := ""
 var _oneshot := 0.0
+var _hand: BoneAttachment3D
+var _held := ""
+
+static func model_path(bg: String, lk: String) -> String:
+	return DIR + "%s_%s.glb" % ["female" if lk == "f" else "male", OUTFIT.get(bg, "peasant")]
 
 func _ready() -> void:
-	if not ResourceLoader.exists(MODEL):
+	var path := model_path(outfit, look)
+	if not ResourceLoader.exists(path):
 		_fallback = PlayerVisual.new()
 		_fallback.outfit = outfit
 		add_child(_fallback)
 		return
-	var m: Node3D = load(MODEL).instantiate()
+	var m: Node3D = load(path).instantiate()
 	m.rotation.y = PI  # glTF faces +Z, the player faces -Z
 	add_child(m)
-	var tint := StandardMaterial3D.new()
-	tint.albedo_color = TINT.get(outfit, TINT.gatherer)
-	tint.roughness = 0.85
+	var hair: Color = HAIR[hash(hair_seed) % HAIR.size()]
 	for gi in m.find_children("*", "MeshInstance3D", true, false):
 		_meshes.append(gi)
 		var mi: MeshInstance3D = gi
-		# Surface 0 is the body (M_Main) -> outfit colour; joints keep their colour.
-		if mi.mesh and mi.mesh.get_surface_count() > 0:
-			mi.set_surface_override_material(0, tint)
-		if mi.mesh and mi.mesh.get_surface_count() > 1:
-			var joints := StandardMaterial3D.new()
-			joints.albedo_color = Color(0.3, 0.22, 0.15)  # leather wraps
-			joints.roughness = 0.9
-			mi.set_surface_override_material(1, joints)
+		for si in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(si)
+			# Quaternius hair textures are greyscale, tinted by the material colour.
+			if mat is BaseMaterial3D and mat.resource_name.contains("Hair"):
+				var hm: BaseMaterial3D = mat.duplicate()
+				hm.albedo_color = hair
+				mi.set_surface_override_material(si, hm)
+	var sk := m.find_children("*", "Skeleton3D", true, false)
+	if not sk.is_empty():
+		skeleton = sk[0]
+		_hand = BoneAttachment3D.new()
+		_hand.bone_name = "hand_r"
+		skeleton.add_child(_hand)
 	var aps := m.find_children("*", "AnimationPlayer", true, false)
 	if aps.is_empty():
 		return
 	anim = aps[0]
 	for logical in CLIPS:
-		for n in anim.get_animation_list():
-			if n.to_lower().contains(CLIPS[logical]):
-				_names[logical] = n
-				var a: Animation = anim.get_animation(n)
-				a.loop_mode = Animation.LOOP_LINEAR if logical in LOOPING else Animation.LOOP_NONE
-				break
+		if anim.has_animation(CLIPS[logical]):
+			anim.get_animation(CLIPS[logical]).loop_mode = \
+				Animation.LOOP_LINEAR if logical in LOOPING else Animation.LOOP_NONE
 	_play("idle")
+
+func has_clip(logical: String) -> bool:
+	return anim != null and CLIPS.has(logical) and anim.has_animation(CLIPS[logical])
+
+## Shows `item_id`'s model in the right hand ("" hides it).
+func hold(item_id: String) -> void:
+	if _hand == null or item_id == _held:
+		return
+	_held = item_id
+	for c in _hand.get_children():
+		c.queue_free()
+	if not TOOLS.has(item_id):
+		return
+	var n := AssetLibrary.instance(TOOLS[item_id])
+	if n == null:
+		return
+	_hand.add_child(n)
+	n.transform = _grip_transform(HOLD_AT.get(item_id, 0.12))
+
+## Tool models stand on +Y with the grip end at the origin. The fist's axis
+## runs from the pinky knuckle to the index knuckle; put the tool along it,
+## through the middle of the fist, `hold` metres up from its grip end.
+const HOLD_AT := {"stone_axe": 0.1, "stone_pick": 0.1, "spear": 0.7, "bow": 0.55, "knife": 0.06}
+
+func _grip_transform(hold: float) -> Transform3D:
+	var sk := skeleton
+	var h := sk.find_bone("hand_r")
+	var hr := sk.get_bone_global_rest(h)
+	var inv := hr.affine_inverse()
+	var li := inv * sk.get_bone_global_rest(sk.find_bone("index_01_r")).origin
+	var lp := inv * sk.get_bone_global_rest(sk.find_bone("pinky_01_r")).origin
+	var lm := inv * sk.get_bone_global_rest(sk.find_bone("middle_01_r")).origin
+	var axis := (li - lp).normalized()
+	var basis := Basis(Quaternion(Vector3.UP, axis))
+	# Undo any scale on the armature so tools keep their real size.
+	var sc := sk.global_transform.basis.get_scale().x if sk.is_inside_tree() else 1.0
+	var bone_len := lm.length()
+	var centre := lm * 0.8 + _palm_dir(inv, sk) * bone_len * 0.25
+	return Transform3D(basis.scaled(Vector3.ONE / maxf(sc, 0.0001)), centre - axis * hold / maxf(sc, 0.0001))
+
+func _palm_dir(inv: Transform3D, sk: Skeleton3D) -> Vector3:
+	var lt := inv * sk.get_bone_global_rest(sk.find_bone("thumb_01_r")).origin
+	var lm := inv * sk.get_bone_global_rest(sk.find_bone("middle_01_r")).origin
+	return (lt - lm.project(lt)).normalized() if lt.length() > 0.0 else Vector3.ZERO
 
 func set_first_person(fp: bool) -> void:
 	if _fallback:
@@ -65,37 +126,51 @@ func set_first_person(fp: bool) -> void:
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 func play_oneshot(logical: String) -> void:
-	if anim and _names.has(logical):
+	if has_clip(logical):
 		_state = logical
-		anim.play(_names[logical], 0.1)
-		_oneshot = anim.get_animation(_names[logical]).length
+		anim.speed_scale = 1.0
+		anim.play(CLIPS[logical], 0.1)
+		_oneshot = anim.get_animation(CLIPS[logical]).length
+		if logical == "death":
+			_oneshot = 1e9
 
-func animate(delta: float, speed: float, on_floor: bool, action: float) -> void:
+func clear_oneshot() -> void:
+	_oneshot = 0.0
+
+func animate(delta: float, speed: float, on_floor: bool, action: float, in_water := false, crouch := false) -> void:
 	if _fallback:
 		_fallback.animate(delta, speed, on_floor, action)
 		return
 	if anim == null:
 		return
-	if action > 0.4 and _state != "action":
-		play_oneshot("action")
+	if action > 0.4 and _state != "action" and _state != "gather" and _oneshot <= 0.0:
+		play_oneshot("action" if _held != "" else "gather")
 	_oneshot -= delta
 	if _oneshot > 0.0:
 		return
-	var want := "idle"
-	if not on_floor:
+	var want := "armed_idle" if _held != "" else "idle"
+	if in_water:
+		want = "swim" if speed > 0.4 else "swim_idle"
+	elif not on_floor:
 		want = "jump"
-	elif speed > 4.5:
+	elif crouch:
+		want = "crouch_walk" if speed > 0.3 else "crouch"
+	elif speed > 5.0:
 		want = "sprint"
+	elif speed > 3.9:
+		want = "jog"
 	elif speed > 0.4:
 		want = "walk"
 	_play(want)
 	if want == "walk":
-		anim.speed_scale = clampf(speed / 3.0, 0.6, 1.4)
+		anim.speed_scale = clampf(speed / 2.6, 0.6, 1.5)
+	elif want == "crouch_walk":
+		anim.speed_scale = clampf(speed / 1.6, 0.6, 1.5)
 	else:
 		anim.speed_scale = 1.0
 
 func _play(logical: String) -> void:
-	if logical == _state or not _names.has(logical):
+	if logical == _state or not has_clip(logical):
 		return
 	_state = logical
-	anim.play(_names[logical], 0.2)
+	anim.play(CLIPS[logical], 0.2)

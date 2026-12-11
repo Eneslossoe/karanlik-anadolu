@@ -2,7 +2,8 @@ extends CanvasLayer
 ## In-game UI: survival bars, crosshair, prompt, notifications, inventory +
 ## crafting + skills, shared storage transfer, build menu, pause menu.
 
-var theme := Theme.new()
+var code_label: Label
+var open_btn: Button
 var bars := {}
 var prompt: Label
 var clock: Label
@@ -21,29 +22,10 @@ var storage_key := ""
 
 func _ready() -> void:
 	layer = 10
-	var big := Settings.use_touch_ui()
-	theme.default_font_size = 22 if big else 17
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.06, 0.05, 0.86)
-	sb.border_color = Color(0.55, 0.42, 0.22)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(12)
-	theme.set_stylebox("panel", "PanelContainer", sb)
-	var bn := StyleBoxFlat.new()
-	bn.bg_color = Color(0.2, 0.15, 0.1, 0.95)
-	bn.set_corner_radius_all(4)
-	bn.set_content_margin_all(8)
-	var bh := bn.duplicate()
-	bh.bg_color = Color(0.36, 0.26, 0.14)
-	theme.set_stylebox("normal", "Button", bn)
-	theme.set_stylebox("hover", "Button", bh)
-	theme.set_stylebox("pressed", "Button", bh)
-	theme.set_color("font_color", "Label", Color(0.95, 0.9, 0.8))
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.theme = theme
+	root.theme = UiTheme.get_theme()
 	add_child(root)
 	_build_hud(root)
 	_build_inventory(root)
@@ -95,6 +77,7 @@ func _build_hud(root: Control) -> void:
 	cross.offset_top = -24
 	root.add_child(cross)
 	prompt = Label.new()
+	prompt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	prompt.set_anchors_preset(Control.PRESET_CENTER)
 	prompt.offset_left = -400
 	prompt.offset_right = 400
@@ -104,6 +87,7 @@ func _build_hud(root: Control) -> void:
 	prompt.add_theme_constant_override("outline_size", 6)
 	root.add_child(prompt)
 	clock = Label.new()
+	clock.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	clock.position = Vector2(20, 16)
 	clock.add_theme_color_override("font_outline_color", Color.BLACK)
 	clock.add_theme_constant_override("outline_size", 5)
@@ -172,6 +156,7 @@ func _slot_button(s: Dictionary, cb: Callable) -> Button:
 		b.disabled = true
 	else:
 		b.text = "%s\nx%d" % [ItemDB.item_name(s.id), s.n]
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		var c: Color = ItemDB.ITEMS.get(s.id, {}).get("color", Color.GRAY)
 		var st := StyleBoxFlat.new()
 		st.bg_color = c.darkened(0.45)
@@ -213,6 +198,9 @@ func _refresh_inventory() -> void:
 		var b := Button.new()
 		var rc: Dictionary = ItemDB.RECIPES[r]
 		b.text = "%s\n%s" % [ItemDB.item_name(r), ItemDB.cost_text(rc.cost)]
+		if rc.get("needs", "") == "fire":
+			b.text += "  " + tr("(ateş başında)")
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.disabled = inv == null or not inv.has_all(rc.cost)
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func(): w._to_server("request_craft", [r]))
@@ -234,9 +222,9 @@ func _refresh_skills() -> void:
 	if skills_label == null:
 		return
 	var w: World = Game.world
-	var lines := ["Beceriler"]
+	var lines := [tr("Beceriler")]
 	for k in Skills.SKILLS:
-		lines.append("  %s: %d" % [Skills.SKILLS[k], Skills.level(w.my_skills, k)])
+		lines.append("  %s: %d" % [tr(Skills.SKILLS[k]), Skills.level(w.my_skills, k)])
 	skills_label.text = "\n".join(lines)
 
 func _build_build_menu(root: Control) -> void:
@@ -249,7 +237,7 @@ func _build_build_menu(root: Control) -> void:
 	for k in ItemDB.BUILDABLES:
 		var b := Button.new()
 		var d: Dictionary = ItemDB.BUILDABLES[k]
-		b.text = "%s  —  %s" % [d.name, ItemDB.cost_text(d.cost)]
+		b.text = "%s  —  %s" % [tr(d.name), ItemDB.cost_text(d.cost)]
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func():
 			close_panels()
@@ -262,7 +250,7 @@ func _build_build_menu(root: Control) -> void:
 	v.add_child(c)
 
 func _build_pause(root: Control) -> void:
-	pause_panel = _centered_panel(root, Vector2(440, 420))
+	pause_panel = _centered_panel(root, Vector2(480, 560))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	pause_panel.add_child(v)
@@ -278,17 +266,47 @@ func _build_pause(root: Control) -> void:
 	save.disabled = not Game.is_server()
 	save.pressed.connect(func(): Game.world.save_now())
 	v.add_child(save)
+	# Multiplayer: open a running single-player world to the local network.
+	code_label = Label.new()
+	code_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	code_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	v.add_child(code_label)
+	open_btn = Button.new()
+	open_btn.text = "Çok oyunculuya aç (aynı ağ)"
+	open_btn.visible = Game.is_server()
+	open_btn.pressed.connect(func():
+		Net.set_open(true)
+		_refresh_code())
+	v.add_child(open_btn)
+	_refresh_code()
 	var gl := Label.new()
 	gl.text = "Grafik"
 	v.add_child(gl)
 	var ob := OptionButton.new()
 	var keys := Settings.PRESETS.keys()
 	for i in keys.size():
-		ob.add_item(Settings.PRESETS[keys[i]].label, i)
+		ob.add_item(tr(Settings.PRESETS[keys[i]].label), i)
 		if keys[i] == Settings.preset:
 			ob.select(i)
 	ob.item_selected.connect(func(i): Settings.set_preset(keys[i]))
 	v.add_child(ob)
+	for pair in [["Müzik", "vol_music"], ["Efektler", "vol_sfx"]]:
+		var h := HBoxContainer.new()
+		var l := Label.new()
+		l.text = pair[0]
+		l.custom_minimum_size.x = 130
+		h.add_child(l)
+		var sl := HSlider.new()
+		sl.max_value = 1.0
+		sl.step = 0.01
+		sl.value = Settings.get(pair[1])
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.value_changed.connect(func(x):
+			Settings.set(pair[1], x)
+			Settings.apply_audio()
+			Settings.save_settings())
+		h.add_child(sl)
+		v.add_child(h)
 	var tc := CheckButton.new()
 	tc.text = "Dokunmatik arayüz (yeniden girince)"
 	tc.button_pressed = Settings.force_touch_ui
@@ -297,9 +315,20 @@ func _build_pause(root: Control) -> void:
 		Settings.save_settings())
 	v.add_child(tc)
 	var quit := Button.new()
-	quit.text = "Ana Menüye Dön" + (" (kaydeder)" if Game.is_server() else "")
+	quit.text = tr("Ana Menüye Dön") + (tr(" (kaydeder)") if Game.is_server() else "")
 	quit.pressed.connect(func(): get_tree().root.get_node("Main").return_to_menu())
 	v.add_child(quit)
+
+func _refresh_code() -> void:
+	if code_label == null:
+		return
+	if Game.is_server() and Net.open:
+		code_label.text = tr("Oda kodu: %s\nArkadaşların Çok Oyunculu > Katıl ekranına bu kodu yazsın (aynı Wi-Fi).") % Net.room_code()
+		open_btn.visible = false
+	elif Game.is_server():
+		code_label.text = tr("Tek oyunculu oyun.")
+	else:
+		code_label.text = tr("Bir arkadaşının oyunundasın.")
 
 # ------------------------------------------------------------------ panels
 
@@ -373,12 +402,16 @@ func _process(_delta: float) -> void:
 	var w: World = Game.world
 	var hh := int(w.time_of_day)
 	var mm := int(fmod(w.time_of_day, 1.0) * 60.0)
-	clock.text = "%02d:%02d   %s   FPS %d" % [hh, mm, "Host" if Game.is_server() else "İstemci",
-		Engine.get_frames_per_second()]
+	var role := tr("İstemci")
+	if Game.is_server():
+		role = (tr("Host") + "  ·  " + tr("Kod") + " " + Net.room_code()) if Net.open else tr("Tek oyunculu")
+	clock.text = "%02d:%02d   %s   FPS %d" % [hh, mm, role, Engine.get_frames_per_second()]
 
 func _toast(text: String) -> void:
 	var l := Label.new()
 	l.text = text
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 5)

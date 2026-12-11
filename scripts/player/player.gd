@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## other peers see an interpolated copy fed by World.player_state().
 
 const WALK := 3.4
+const CROUCH := 1.7
 const SPRINT := 6.2
 const JUMP := 4.6
 const GRAVITY := 9.8
@@ -13,6 +14,9 @@ const TPP_LEN := 3.2
 var peer_id := 1
 var display_name := ""
 var background := "gatherer"
+var look := "m"
+var held := ""          ## item id shown in the right hand
+var crouching := false
 var is_local := false
 
 var stats := {"health": 100.0, "hunger": 80.0, "thirst": 75.0, "stamina": 100.0}
@@ -33,9 +37,11 @@ var _air_vy := 0.0
 var _action_t := 0.0
 var _net_pos := Vector3.ZERO
 var _net_yaw := 0.0
-var _net_anim := Vector3.ZERO
+var _net_anim := Vector4.ZERO
 var _has_net := false
 var _look_target: Object = null
+var _step_d := 0.0
+var _was_floor := true
 
 # Build mode.
 var build_type := ""
@@ -57,6 +63,8 @@ func _ready() -> void:
 	add_child(cs)
 	visual = CharacterModel.new()
 	visual.outfit = background
+	visual.look = look
+	visual.hair_seed = display_name
 	add_child(visual)
 	head = Node3D.new()
 	head.name = "Head"
@@ -125,8 +133,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_ghost_rot += PI / 8.0
 	elif event.is_action_pressed("secondary") and build_type != "":
 		cancel_build()
+	elif event.is_action_pressed("crouch"):
+		crouching = not crouching
+	elif event.is_action_pressed("attack"):
+		attack()
 
 func add_look(d: Vector2) -> void:
+	if Settings.invert_y:
+		d.y = -d.y
 	_yaw -= d.x
 	_pitch = clampf(_pitch - d.y, -1.45, 1.35)
 
@@ -143,7 +157,9 @@ func _physics_process(delta: float) -> void:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var sprinting: bool = Input.is_action_pressed("sprint") and input.y < -0.2 and stats.stamina > 5.0 \
 		and not Game.ui_blocking
-	var speed := SPRINT if sprinting else WALK
+	if sprinting:
+		crouching = false
+	var speed := SPRINT if sprinting else (CROUCH if crouching else WALK)
 	var dir := (transform.basis * Vector3(input.x, 0, input.y))
 	if dir.length() > 1.0:
 		dir = dir.normalized()
@@ -157,6 +173,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("jump") and not Game.ui_blocking and stats.stamina > 8.0:
 			velocity.y = JUMP
 			stats.stamina -= 8.0
+			Sfx.play("jump", -8.0)
 	else:
 		velocity.y -= GRAVITY * delta
 		_air_vy = minf(_air_vy, velocity.y)
@@ -170,14 +187,19 @@ func _physics_process(delta: float) -> void:
 	_survival(delta, sprinting and dir.length() > 0.1)
 	_action_t = maxf(0.0, _action_t - delta)
 	var hspeed := Vector2(velocity.x, velocity.z).length()
-	visual.animate(delta, hspeed, is_on_floor(), _action_t)
+	_footsteps(hspeed * delta, true)
+	var in_water := global_position.y < TerrainGen.WATER - 0.6
+	visual.animate(delta, hspeed, is_on_floor(), _action_t, in_water, crouching)
+	_update_held()
 	_update_target()
 	if build_type != "":
 		_update_ghost()
 	_send_t -= delta
 	if _send_t <= 0.0 and Game.world:
 		_send_t = SEND_RATE
-		Game.world.send_my_state(global_position, _yaw, _pitch, Vector3(hspeed, 1.0 if is_on_floor() else 0.0, _action_t))
+		Game.world.send_my_state(global_position, _yaw, _pitch, Vector4(hspeed,
+				(1.0 if is_on_floor() else 0.0) + (2.0 if crouching else 0.0) + (4.0 if in_water else 0.0),
+				_action_t, HELD_IDS.find(held)))
 	_stats_t -= delta
 	if _stats_t <= 0.0 and Game.world and not Game.is_server():
 		_stats_t = 3.0
@@ -204,6 +226,7 @@ func damage(amount: float, msg: String) -> void:
 	if msg != "":
 		Game.toast(msg)
 		visual.play_oneshot("hit")
+		Sfx.play("hurt")
 	if stats.health <= 0.0:
 		_respawn()
 
@@ -223,9 +246,63 @@ func eat(food: float, water: float) -> void:
 func drink(amount: float) -> void:
 	stats.thirst = minf(100.0, stats.thirst + amount)
 	Game.toast("Su içtin.")
+	Sfx.play("drink")
 
 func play_action() -> void:
 	_action_t = 0.45
+
+## Footstep sounds by distance travelled; stone in the village and on slopes.
+func _footsteps(dist: float, on_floor: bool) -> void:
+	if not on_floor:
+		_was_floor = false
+		return
+	if not _was_floor:
+		_was_floor = true
+		if is_local:
+			Sfx.play("land", -10.0)
+	_step_d += dist
+	var stride := 1.0 if crouching else 1.9
+	if _step_d < stride:
+		return
+	_step_d = 0.0
+	var w = Game.world
+	if w == null:
+		return
+	var p := global_position
+	var stone: bool = w.tg.in_settlement(p.x, p.z) or w.tg.slope_at(p.x, p.z) > 0.5
+	var id := "step_stone" if stone else "step_grass"
+	var db := -14.0 if crouching else -8.0
+	if is_local:
+		Sfx.play(id, db)
+	else:
+		Sfx.play_at(id, p, db + 4.0)
+
+const HELD_IDS := ["stone_axe", "stone_pick", "spear", "knife", "bow"]
+
+## Shows the tool that fits what you are looking at (axe for trees, pick for
+## rock), otherwise the best weapon you carry.
+func _update_held() -> void:
+	var inv: Inventory = Game.world.my_inventory() if Game.world else null
+	var want := ""
+	if inv:
+		var tool := ""
+		if _look_target is Interactable and _look_target.kind == "resource":
+			tool = Game.world.RES_TYPES[Game.world.resources[_look_target.ref].t].get("tool", "")
+		for id in HELD_IDS:
+			if inv.count(id) > 0 and (tool == "" or ItemDB.ITEMS[id].get("tool", "") == tool):
+				want = id
+				if tool != "" or id in ["spear", "knife"]:
+					break
+	held = want
+	visual.hold(held)
+
+## Swing at whatever is in front of you (animals). Resources use interact().
+func attack() -> void:
+	if build_type != "" or _action_t > 0.0:
+		return
+	play_action()
+	if Game.world:
+		Game.world._to_server("request_attack", [global_position + Vector3(0, 1.0, 0), -global_basis.z, held])
 
 # ------------------------------------------------------------------ interaction
 
@@ -250,9 +327,12 @@ func _update_target() -> void:
 func target_prompt() -> String:
 	if build_type != "":
 		var b: Dictionary = ItemDB.BUILDABLES[build_type]
-		return "%s — Yerleştir [E/Sol tık]  Döndür [R]  İptal [Sağ tık]\nGerekli: %s" % [b.name, ItemDB.cost_text(b.cost)]
+		if Settings.use_touch_ui():
+			return tr("%s — Yerleştir [Etkileşim]  Döndür [Döndür]\nGerekli: %s") % [tr(b.name), ItemDB.cost_text(b.cost)]
+		return tr("%s — Yerleştir [%s/Sol tık]  Döndür [%s]  İptal [Sağ tık]\nGerekli: %s") % [tr(b.name),
+			Settings.key_text("interact").split(" ")[0], Settings.key_text("rotate_build").split(" ")[0], ItemDB.cost_text(b.cost)]
 	if _look_target == self:
-		return "Nehir — Su iç / Tulum doldur [E]"
+		return tr("Nehir — Su iç / Tulum doldur [E]").replace("[E]", "[%s]" % Settings.key_text("interact").split(" ")[0])
 	if _look_target and is_instance_valid(_look_target):
 		return _look_target.get_prompt()
 	return ""
@@ -309,7 +389,7 @@ func confirm_build() -> void:
 		Game.toast(reason)
 		return
 	if not w.my_inventory().has_all(ItemDB.BUILDABLES[build_type].cost):
-		Game.toast("Malzeme yetersiz: %s" % ItemDB.cost_text(ItemDB.BUILDABLES[build_type].cost))
+		Game.toast("Malzeme yetersiz: %s", [ItemDB.cost_text(ItemDB.BUILDABLES[build_type].cost)])
 		return
 	w._to_server("request_build", [build_type, _ghost_pos, _yaw + _ghost_rot])
 	play_action()
@@ -317,7 +397,7 @@ func confirm_build() -> void:
 
 # ------------------------------------------------------------------ remote
 
-func net_update(pos: Vector3, yaw: float, _pitch_v: float, anim: Vector3) -> void:
+func net_update(pos: Vector3, yaw: float, _pitch_v: float, anim: Vector4) -> void:
 	_net_pos = pos
 	_net_yaw = yaw
 	_net_anim = anim
@@ -335,4 +415,8 @@ func _remote_update(delta: float) -> void:
 	else:
 		global_position = global_position.lerp(_net_pos, clampf(delta * 12.0, 0.0, 1.0))
 	rotation.y = lerp_angle(rotation.y, _net_yaw, clampf(delta * 12.0, 0.0, 1.0))
-	visual.animate(delta, _net_anim.x, _net_anim.y > 0.5, _net_anim.z)
+	_footsteps(_net_anim.x * delta, int(_net_anim.y) & 1 != 0)
+	var flags := int(_net_anim.y)
+	visual.animate(delta, _net_anim.x, flags & 1 != 0, _net_anim.z, flags & 4 != 0, flags & 2 != 0)
+	var hi := int(_net_anim.w)
+	visual.hold(HELD_IDS[hi] if hi >= 0 and hi < HELD_IDS.size() else "")

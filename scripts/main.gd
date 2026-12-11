@@ -5,22 +5,13 @@ extends Node
 ##   --mp-host N             host, waits for N clients, verifies sync
 ##   --mp-client             joins 127.0.0.1, gathers/crafts/builds, verifies
 
-var menu: Control
-var status: Label
+var menu: MainMenu
 var world: World
 var _test := ""
 var _log := []
 
-const ACTIONS := {
-	"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
-	"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
-	"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "interact": [KEY_E],
-	"toggle_camera": [KEY_V], "inventory": [KEY_TAB, KEY_I], "build_menu": [KEY_B],
-	"rotate_build": [KEY_R], "quick_save": [KEY_F5],
-}
-
 func _ready() -> void:
-	_setup_input()
+	Settings.apply_keys()
 	Net.joined.connect(_on_joined)
 	Net.failed.connect(func(r): _set_status(r))
 	Net.server_lost.connect(func():
@@ -30,6 +21,10 @@ func _ready() -> void:
 			return
 		return_to_menu()
 		_set_status("Sunucu bağlantısı koptu."))
+	Net.failed.connect(func(r):
+		if _test == "mp-client":
+			_check("join_failed", false, r)
+			_finish("MP_CLIENT"))
 	var a := Game.user_args()
 	if a.has("--smoke"):
 		_test = "smoke"
@@ -40,164 +35,65 @@ func _ready() -> void:
 	elif a.has("--shots"):
 		_test = "shots"
 		_run_shots(Game.arg_value("--shots", "user://shots"))
+	elif a.has("--menu-shots"):
+		_test = "menu-shots"
+		_run_menu_shots(Game.arg_value("--menu-shots", "user://shots"))
 	elif a.has("--mp-client"):
 		_test = "mp-client"
 		_run_mp_client()
 	else:
 		_build_menu()
 		if a.has("--host"):
-			_start_host(Game.arg_value("--slot", "dunya1"))
+			_start_host(Game.arg_value("--slot", "dunya1"), -1, true)
 		elif a.has("--join"):
-			Net.join(Game.arg_value("--join", "127.0.0.1"), Settings.player_name, Settings.background)
-
-func _setup_input() -> void:
-	for act in ACTIONS:
-		if not InputMap.has_action(act):
-			InputMap.add_action(act, 0.2)
-		for k in ACTIONS[act]:
-			var e := InputEventKey.new()
-			e.physical_keycode = k
-			InputMap.action_add_event(act, e)
-	for pair in [["primary", MOUSE_BUTTON_LEFT], ["secondary", MOUSE_BUTTON_RIGHT]]:
-		if not InputMap.has_action(pair[0]):
-			InputMap.add_action(pair[0])
-		var m := InputEventMouseButton.new()
-		m.button_index = pair[1]
-		InputMap.action_add_event(pair[0], m)
+			_join(Game.arg_value("--join", "127.0.0.1"))
 
 # ------------------------------------------------------------------ menu
 
 func _build_menu() -> void:
-	menu = Control.new()
-	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu = MainMenu.new()
 	add_child(menu)
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.09, 0.07, 0.05)
-	menu.add_child(bg)
-	var tex := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	var g := Gradient.new()
-	g.set_color(0, Color(0.35, 0.22, 0.1, 0.6))
-	g.set_color(1, Color(0, 0, 0, 0))
-	gt.gradient = g
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.35)
-	gt.fill_to = Vector2(1.0, 1.0)
-	tex.texture = gt
-	tex.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tex.stretch_mode = TextureRect.STRETCH_SCALE
-	menu.add_child(tex)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(center)
-	var v := VBoxContainer.new()
-	v.custom_minimum_size.x = 560
-	v.add_theme_constant_override("separation", 10)
-	center.add_child(v)
-	var fs := 22 if Settings.use_touch_ui() else 18
-	var title := Label.new()
-	title.text = "KARANLIK ANADOLU"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 54)
-	title.add_theme_color_override("font_color", Color(0.85, 0.65, 0.35))
-	v.add_child(title)
-	var sub := Label.new()
-	sub.text = "MÖ 1200 — Hitit'in çöküşünden sonra"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color(0.75, 0.7, 0.6))
-	v.add_child(sub)
-	v.add_child(HSeparator.new())
-	var name_edit := _field(v, "Adın", Settings.player_name if Settings.player_name != "" else "Gezgin", fs)
-	var bgo := OptionButton.new()
-	var bgs := Skills.BACKGROUNDS.keys()
-	for i in bgs.size():
-		var d: Dictionary = Skills.BACKGROUNDS[bgs[i]]
-		bgo.add_item("%s — %s" % [d.name, d.desc], i)
-		if bgs[i] == Settings.background:
-			bgo.select(i)
-	_row(v, "Geçmiş", bgo, fs)
-	var slot_edit := _field(v, "Dünya kaydı", "dunya1", fs)
-	var host_b := Button.new()
-	host_b.text = "Dünya Kur / Devam Et (Host)"
-	v.add_child(host_b)
-	var ip_edit := _field(v, "Host IP", Settings.last_ip, fs)
-	var join_b := Button.new()
-	join_b.text = "Katıl"
-	v.add_child(join_b)
-	var gfx := OptionButton.new()
-	var keys := Settings.PRESETS.keys()
-	for i in keys.size():
-		gfx.add_item(Settings.PRESETS[keys[i]].label, i)
-		if keys[i] == Settings.preset:
-			gfx.select(i)
-	gfx.item_selected.connect(func(i): Settings.set_preset(keys[i]))
-	_row(v, "Grafik", gfx, fs)
-	var quit := Button.new()
-	quit.text = "Çıkış"
-	quit.pressed.connect(func(): get_tree().quit())
-	v.add_child(quit)
-	status = Label.new()
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD
-	v.add_child(status)
-	var keys_help := Label.new()
-	keys_help.text = "WASD hareket · Shift koş · Boşluk zıpla · E etkileşim · V kamera · Tab envanter · B inşa · F5 kaydet"
-	keys_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	keys_help.autowrap_mode = TextServer.AUTOWRAP_WORD
-	keys_help.add_theme_color_override("font_color", Color(0.6, 0.56, 0.5))
-	v.add_child(keys_help)
-	for c in v.get_children():
-		if c is Control:
-			c.add_theme_font_size_override("font_size", fs if c != title else 54)
-	var save_profile := func():
-		Settings.player_name = name_edit.text.strip_edges()
-		Settings.background = bgs[bgo.selected]
-		Settings.last_ip = ip_edit.text.strip_edges()
-		Settings.save_settings()
-	host_b.pressed.connect(func():
-		save_profile.call()
-		_start_host(slot_edit.text.strip_edges()))
-	join_b.pressed.connect(func():
-		save_profile.call()
-		_set_status("Bağlanılıyor...")
-		var err := Net.join(Settings.last_ip, Settings.player_name, Settings.background)
-		if err != OK:
-			_set_status("Bağlantı hatası: %d" % err))
-
-func _field(parent: Control, label: String, value: String, fs: int) -> LineEdit:
-	var e := LineEdit.new()
-	e.text = value
-	e.add_theme_font_size_override("font_size", fs)
-	_row(parent, label, e, fs)
-	return e
-
-func _row(parent: Control, label: String, ctl: Control, fs: int) -> void:
-	var h := HBoxContainer.new()
-	var l := Label.new()
-	l.text = label
-	l.custom_minimum_size.x = 150
-	l.add_theme_font_size_override("font_size", fs)
-	h.add_child(l)
-	ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(ctl)
-	parent.add_child(h)
+	Sfx.music_menu()
+	menu.new_game.connect(func(slot): _start_host(slot))
+	menu.continue_game.connect(func(slot): _start_host(slot))
+	menu.host_game.connect(func(slot): _start_host(slot, -1, true))
+	menu.join_game.connect(_join)
 
 func _set_status(t: String) -> void:
-	if status:
-		status.text = t
+	if menu:
+		menu.set_status(tr(t))
 	print("[Main] ", t)
+
+func _pname() -> String:
+	return Settings.player_name if Settings.player_name != "" else tr("Gezgin")
+
+## `address` is a room code (ABC-DEFG) or an IP.
+func _join(address: String) -> void:
+	address = address.strip_edges()
+	var err := OK
+	if address.count(".") == 3:
+		err = Net.join(address, _pname(), Settings.background, Settings.look)
+	else:
+		err = Net.join_code(address, _pname(), Settings.background, Settings.look)
+	if err == ERR_INVALID_DATA:
+		_set_status("Geçersiz oda kodu.")
+	elif err != OK:
+		_set_status(tr("Bağlantı hatası: %d") % err)
+	else:
+		_set_status("Bağlanılıyor...")
 
 # ------------------------------------------------------------------ session
 
-func _start_host(slot: String, test_seed := -1) -> bool:
+func _start_host(slot: String, test_seed := -1, open := false) -> bool:
 	if slot == "":
 		slot = "dunya1"
-	var pname := Settings.player_name if Settings.player_name != "" else "Gezgin"
-	var err := Net.host(pname, Settings.background)
+	var err := Net.host(_pname(), Settings.background, Settings.look, open)
 	if err != OK:
-		_set_status("Sunucu açılamadı (port %d): %d" % [Net.PORT, err])
+		_set_status(tr("Sunucu açılamadı (port %d): %d") % [Net.PORT, err])
 		return false
+	Net.world_name = slot
+	Settings.last_slot = slot
+	Settings.save_settings()
 	var save := SaveManager.load_world(slot)
 	var seed := test_seed if test_seed >= 0 else (randi() % 100000 if save.is_empty() else 0)
 	_enter_world({"host": true, "slot": slot, "seed": seed, "save": save})
@@ -207,9 +103,11 @@ func _on_joined(welcome: Dictionary) -> void:
 	_enter_world({"host": false, "welcome": welcome})
 
 func _enter_world(cfg: Dictionary) -> void:
+	Net.stop_scan()
 	if menu:
 		menu.queue_free()
 		menu = null
+	Sfx.music_game()
 	world = World.new()
 	world.setup(cfg)
 	add_child(world)
@@ -310,6 +208,32 @@ func _run_smoke() -> void:
 	await _wait(0.2)
 	_check("build_overlap_rejected", world.structures.size() == 1)
 	_check("fire_regen_zone", world.near_lit_fire(me.global_position))
+	# Hunting: put a mouflon in front of the player, kill it, butcher, cook.
+	var aid := -1
+	for id in world.animals.animals:
+		if world.animals.animals[id].t == "mouflon":
+			aid = id
+			break
+	_check("animals_spawned", aid >= 0 and world.animals.animals.size() > 10, str(world.animals.animals.size()))
+	if aid >= 0:
+		var fwd := Vector3(0, 0, -1)
+		var a: Dictionary = world.animals.animals[aid]
+		for i in 6:
+			if a.state == "dead":
+				break
+			a.p = me.global_position + fwd * 1.4 + Vector3(0, -0.5, 0)
+			a.state = "idle"
+			a.timer = 5.0
+			world._to_server("request_attack", [me.global_position + Vector3(0, 0.6, 0), fwd, "stone_axe"])
+			await _wait(0.15)
+		_check("hunt_kill", a.state == "dead")
+		world._to_server("request_butcher", [aid])
+		await _wait(0.2)
+		_check("butcher_meat", inv.count("raw_meat") >= 2 and inv.count("hide") >= 1,
+			"meat=%d hide=%d" % [inv.count("raw_meat"), inv.count("hide")])
+		world._to_server("request_craft", ["cooked_meat"])
+		await _wait(0.2)
+		_check("cook_meat_at_fire", inv.count("cooked_meat") == 1)
 	# Storage transfer.
 	me.global_position = world.settlement.storage_point.origin + Vector3(0, 0.5, 2)
 	await _wait(0.2)
@@ -339,7 +263,7 @@ func _run_smoke() -> void:
 func _run_mp_host(n: int) -> void:
 	Settings.player_name = "Host"
 	Settings.background = "warrior"
-	_start_host("mp_test_%d" % OS.get_process_id(), 777)
+	_start_host("mp_test_%d" % OS.get_process_id(), 777, true)
 	var t := 0.0
 	while world.ready_peers.size() < n and t < 60.0:
 		await _wait(0.5)
@@ -372,7 +296,16 @@ func _run_mp_client() -> void:
 	Settings.player_name = "Oyuncu"
 	Settings.background = ["hunter", "artisan", "gatherer"][OS.get_process_id() % 3]
 	var t := 0.0
-	var err := Net.join("127.0.0.1", Settings.player_name, Settings.background)
+	# Find the host the way a player would: LAN discovery, then join by room code.
+	Net.start_scan()
+	while Net.lan_games.is_empty() and t < 20.0:
+		await _wait(0.5)
+		t += 0.5
+	_check("lan_discovery", not Net.lan_games.is_empty(), str(Net.lan_games))
+	var code: String = Net.lan_games[0].code if not Net.lan_games.is_empty() else Net.encode_ip("127.0.0.1")
+	Net.stop_scan()
+	_check("room_code_roundtrip", Net.decode_code(code) != "" and Net.decode_code("AAA-AAAA") == "", code)
+	var err := Net.join_code(code, Settings.player_name, Settings.background, "f" if OS.get_process_id() % 2 else "m")
 	_check("join_started", err == OK)
 	while (Game.local_player == null) and t < 40.0:
 		await _wait(0.5)
@@ -423,6 +356,8 @@ func _run_shots(dir: String) -> void:
 		["02_fpp_forest_river", Vector3(10, 0, 40), 1.2, -0.08, false, 9.0],
 		["03_rocky_ridge", Vector3(85, 0, -75), 2.2, -0.12, true, 15.0],
 		["04_overview", Vector3(-20, 0, 95), 2.4, -0.35, true, 17.5]]
+	if Game.arg_value("--only") in ["close", "char"]:
+		views = []
 	for v in views:
 		var p: Vector3 = v[1]
 		p.y = world.tg.height_at(p.x, p.z) + 0.5
@@ -437,5 +372,61 @@ func _run_shots(dir: String) -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png("%s/%s.png" % [dir, v[0]])
 		print("[SHOT] ", v[0])
+	# Close-ups: the player character (third person, from the front) and each animal type.
+	me._set_view(true)
+	world.time_of_day = 10.0
+	var seen := {}
+	for id in (world.animals.animals if Game.arg_value("--only") != "char" else {}):
+		var an: Dictionary = world.animals.animals[id]
+		if seen.has(an.t):
+			continue
+		seen[an.t] = true
+		var ap: Vector3 = an.p
+		me.arm.spring_length = 1.6
+		me.global_position = ap + Vector3(2.6, 0.5, 2.6)
+		me._yaw = atan2(2.6, 2.6) + 0.25
+		me._pitch = -0.15
+		world.chunks.force_load_around(ap)
+		await _wait(1.5)
+		me.global_position = an.p + Vector3(2.6, 0.5, 2.6)
+		await _wait(0.5)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/animal_%s.png" % [dir, an.t])
+		print("[SHOT] animal_", an.t)
+	var c := world.settlement.spawn_points[0]
+	me.global_position = c + Vector3(0, 0.3, 0)
+	me._yaw = PI
+	me._pitch = -0.1
+	me.arm.spring_length = 2.4
+	me.arm.rotation.y = PI  # look at the character from the front
+	me.arm.position = Vector3(0, -0.2, 0)
+	for item in ["spear", "stone_axe"]:
+		world.my_inventory().add(item, 1)
+		world.inventory_changed.emit(world.inv_key(1))
+		await _wait(1.0)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/character_%s.png" % [dir, item])
+		print("[SHOT] character ", item, " held=", me.held)
+		me.attack()
+		await _wait(0.35)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/character_%s_attack.png" % [dir, item])
+		world.my_inventory().remove(item, 1)
 	DirAccess.remove_absolute(SaveManager.slot_path("shots_tmp"))
+	get_tree().quit()
+
+## Main menu pages, for checking layout and translations.
+func _run_menu_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	_build_menu()
+	for lang in ["tr", "en"]:
+		Settings.set_language(lang)
+		menu._build()
+		for page in ["", "new", "continue", "multi", "settings"]:
+			if page != "":
+				menu._show(page)
+			await _wait(0.6)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/menu_%s_%s.png" % [dir, lang, page if page != "" else "main"])
+			print("[SHOT] menu ", lang, " ", page)
 	get_tree().quit()

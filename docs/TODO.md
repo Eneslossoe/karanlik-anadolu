@@ -2,16 +2,16 @@
 
 Prototipte **olmayanlar** ya da yarım kalanlar:
 
-- **Dövüş ve düşman yapay zekâsı yok.** Ogre ve tepegöz rig'siz, sabit modeller (nirengi noktası). Kılıç ve kalkan animasyonları rig'de var ama bir silah sistemi yok.
-- **Avcılık, balıkçılık, tarım, hayvanlar yok.** At modeli (Meshy) var ama kullanılmıyor.
-- **Eğilme ve yuvarlanma** animasyonları birleştirildi ama tuşa bağlanmadı.
-- **Beceriler:** yalnızca toplama verimini etkiliyor (seviye başına %12). Toplama, üretim ve inşa XP veriyor (25 XP = 1 seviye, en fazla 20); başka bir etkisi henüz yok.
-- **Bölge yükleme:** tek bölge (512×512 m). Bölgeler arası geçiş yok; içerideki chunk'lar akışla yükleniyor.
-- **Çok oyunculu:** yalnızca LAN/IP ile. NAT delme, lobi ve sunucu listesi yok. Bağlantı kopunca yeniden bağlanma yok (yeniden katılmak gerekiyor).
-- **Kalıntılar:** Quaternius Ancient Ruins paketi indirilemedi (Drive kotası). Şimdilik kalıntılar Medieval Village parçalarıyla yapıldı; Hitit/Anadolu'ya özgü mimari (kerpiç, düz dam, aslanlı kapı) yok.
-- **Kuyu:** Meshy modeli. Quaternius stiline tam uymuyor.
-- **Kamp ateşi:** kütük ve alevler yer tutucu.
-- **Ses ve müzik yok.**
-- **Derleme boyutu büyük** (exe ~237 MB, APK ~165 MB): kullanılmayan Quaternius modelleri de pakete giriyor. Export filtresiyle küçültülmeli.
+- **Düşmanlar:** ogre ve tepegöz rig'siz, sabit modeller (nirengi noktası). Saldıran tek canlı yaban domuzu.
+- **Yay çalışmıyor:** model elde görünüyor ama ok atma yok; yay tarifi yok.
+- **Hayvanlar:** koyun ve domuz modellerinde yürüme animasyonu yok (kayarak hareket ediyorlar). Evcilleştirme, binme, balıkçılık, tarım yok.
+- **Oyuncu dövüşü:** blok/kaçınma tuşa bağlı değil. Oyuncular birbirine hasar vermiyor.
+- **Beceriler:** toplama/avlanma verimi ve hasarı etkiliyor; başka etkisi yok.
+- **Bölge yükleme:** tek bölge (512×512 m). Bölgeler arası geçiş yok.
+- **Çok oyunculu:** yalnızca aynı yerel ağ (kod / liste / IP). İnternet üzerinden oyun, NAT delme ve yeniden bağlanma yok. Ayrı cihazlarla gerçek ağ testi yapılmadı.
+- **Çeviri:** arayüz Türkçe/İngilizce. Eşya ve yapı adları da çevriliyor; oyun kayıtlarındaki dünya ve oyuncu adları çevrilmez.
+- **Kalıntılar:** Quaternius Ancient Ruins paketi indirilemedi. Hitit/Anadolu'ya özgü mimari (kerpiç, düz dam, aslanlı kapı) yok.
+- **Kuyu:** Meshy modeli; Quaternius stiline tam uymuyor. **Kamp ateşi** kütük ve alevleri yer tutucu.
+- **Derleme boyutu büyük:** kullanılmayan Quaternius modelleri de pakete giriyor. Export filtresiyle küçültülmeli.
 - **Gerçek cihaz testi yapılmadı:** Android performansı ve dokunmatik his ölçülmedi. Windows sürümü Windows'ta çalıştırılmadı.
 - Uygulama ikonu yok (varsayılan Godot ikonu).

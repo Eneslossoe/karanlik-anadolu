@@ -47,6 +47,7 @@ var env: Environment
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var hud: Node
+var animals: Animals
 
 var time_of_day := 8.5           ## hours
 var resources: Array = []        ## [{t, p, y, s}]
@@ -99,6 +100,10 @@ func _ready() -> void:
 	_gen_resources()
 	_place_loot()
 	_place_landmarks()
+	animals = Animals.new()
+	animals.setup(self)
+	add_child(animals)
+	animals.spawn_all()
 	players_node = Node3D.new()
 	players_node.name = "Players"
 	add_child(players_node)
@@ -118,6 +123,7 @@ func _ready() -> void:
 		client_ready.rpc_id(1)
 
 func _exit_tree() -> void:
+	Sfx.stop_ambience()
 	if Game.world == self:
 		Game.world = null
 		Game.local_player = null
@@ -443,6 +449,7 @@ func _apply_settings() -> void:
 func _process(delta: float) -> void:
 	time_of_day = fmod(time_of_day + delta * 24.0 / DAY_LENGTH, 24.0)
 	_update_sun()
+	_update_ambience(delta)
 	if not Game.is_server():
 		return
 	_time_sync -= delta
@@ -459,6 +466,25 @@ func _process(delta: float) -> void:
 	if _autosave <= 0.0:
 		_autosave = 300.0
 		save_now()
+
+func _update_ambience(delta: float) -> void:
+	var p: Node3D = Game.local_player
+	if p == null or not is_instance_valid(p):
+		return
+	var pos := p.global_position
+	var fire := 0.0
+	for sid in structures:
+		var st: Dictionary = structures[sid]
+		if st.t == "campfire" and st.state.get("lit", false):
+			fire = maxf(fire, 1.0 - st.p.distance_to(pos) / 14.0)
+	var river := clampf(1.0 - tg.river_dist(pos.x, pos.z) / 40.0, 0.0, 1.0)
+	var dayl := clampf(sin((time_of_day - 6.0) / 12.0 * PI) * 3.0, 0.0, 1.0)
+	var height := clampf((pos.y - 10.0) / 25.0, 0.0, 1.0)
+	Sfx.set_ambience({"fire": fire * 0.9, "river": river * 0.7, "birds": dayl * 0.45 * (1.0 - height),
+		"wind": 0.15 + height * 0.5 + (1.0 - dayl) * 0.15}, delta)
+
+func _exit_ambience() -> void:
+	Sfx.stop_ambience()
 
 func _update_sun() -> void:
 	if sun == null:
@@ -480,6 +506,12 @@ func _update_sun() -> void:
 	env.fog_light_color = Color(0.68, 0.7, 0.72).lerp(Color(0.85, 0.6, 0.45), warm * day).lerp(Color(0.05, 0.06, 0.09), 1.0 - day)
 
 # ------------------------------------------------------------------ helpers
+
+## _bcast for an RPC that lives on another node (e.g. Animals).
+func _bcast_node(node: Node, method: String, args: Array) -> void:
+	for p in ready_peers:
+		node.callv("rpc_id", [p, method] + args)
+	node.callv(method, args)
 
 func _bcast(method: String, args: Array) -> void:
 	for p in ready_peers:
@@ -529,11 +561,25 @@ func _send_skills(peer: int) -> void:
 	else:
 		set_skills.rpc_id(peer, s)
 
-func _toast_to(peer: int, text: String) -> void:
+## "+3 Wood, +1 Fiber" in the receiver's language.
+func _gain_to(peer: int, items: Dictionary) -> void:
 	if peer == Game.my_id():
-		Game.toast(text)
+		toast_gain(items)
 	else:
-		toast.rpc_id(peer, text)
+		toast_gain.rpc_id(peer, items)
+
+@rpc("authority", "reliable")
+func toast_gain(items: Dictionary) -> void:
+	var parts := []
+	for k in items:
+		parts.append("+%d %s" % [items[k], ItemDB.item_name(k)])
+	Game.toast(", ".join(parts))
+
+func _toast_to(peer: int, text: String, args := []) -> void:
+	if peer == Game.my_id():
+		Game.toast(text, args)
+	else:
+		toast.rpc_id(peer, text, args)
 
 func _gain_xp(peer: int, skill: String, amount: float) -> void:
 	var s: Dictionary = pinfo[peer].skills
@@ -541,7 +587,7 @@ func _gain_xp(peer: int, skill: String, amount: float) -> void:
 	s[skill] = float(s.get(skill, 0.0)) + amount
 	var after := Skills.level(s, skill)
 	if after > before:
-		_toast_to(peer, "%s seviyesi %d!" % [Skills.SKILLS[skill], after])
+		_toast_to(peer, "%s seviyesi %d!", [Skills.SKILLS[skill], after])
 	_send_skills(peer)
 
 func _in_reach(peer: int, p: Vector3, extra := 0.0) -> bool:
@@ -557,9 +603,9 @@ func _host_start(save: Dictionary) -> void:
 	inventories["s:0"] = Inventory.new(STORAGE_INV)
 	if not save.is_empty():
 		_load_save(save)
-	pinfo[1] = _new_pinfo(Net.players[1].name, Net.players[1].background)
+	pinfo[1] = _new_pinfo(Net.players[1].name, Net.players[1].background, Net.players[1].get("look", "m"))
 	inventories[inv_key(1)] = _restore_inventory(pinfo[1])
-	_spawn_player(1, pinfo[1].name, pinfo[1].background, pinfo[1].pos, pinfo[1].stats)
+	_spawn_player(1, pinfo[1].name, pinfo[1].background, pinfo[1].look, pinfo[1].pos, pinfo[1].stats)
 	set_spawn(pinfo[1].spawn)
 	_send_inv(inv_key(1))
 	_send_inv("s:0")
@@ -567,9 +613,9 @@ func _host_start(save: Dictionary) -> void:
 	if save.is_empty():
 		Game.toast("Terk edilmiş bir yerleşimde uyandın. Hayatta kal.")
 
-func _new_pinfo(pname: String, bg: String) -> Dictionary:
+func _new_pinfo(pname: String, bg: String, look := "m") -> Dictionary:
 	var spawn_i := pinfo.size() % settlement.spawn_points.size()
-	var d := {"name": pname, "background": bg, "skills": Skills.new_skills(bg),
+	var d := {"name": pname, "background": bg, "look": look, "skills": Skills.new_skills(bg),
 		"stats": {"health": 100.0, "hunger": 80.0, "thirst": 75.0, "stamina": 100.0},
 		"pos": settlement.spawn_points[spawn_i] + Vector3(0, 0.2, 0),
 		"spawn": settlement.spawn_points[spawn_i], "inv": [], "new": true}
@@ -602,20 +648,20 @@ func client_ready() -> void:
 	var id := _sender()
 	if not Net.players.has(id) or id in ready_peers:
 		return
-	pinfo[id] = _new_pinfo(Net.players[id].name, Net.players[id].background)
+	pinfo[id] = _new_pinfo(Net.players[id].name, Net.players[id].background, Net.players[id].get("look", "m"))
 	inventories[inv_key(id)] = _restore_inventory(pinfo[id])
 	ready_peers.append(id)
 	apply_state.rpc_id(id, _state_for(id))
-	_bcast("spawn_player", [id, pinfo[id].name, pinfo[id].background, pinfo[id].pos, pinfo[id].stats])
+	_bcast("spawn_player", [id, pinfo[id].name, pinfo[id].background, pinfo[id].look, pinfo[id].pos, pinfo[id].stats])
 	set_spawn.rpc_id(id, pinfo[id].spawn)
 	_send_inv(inv_key(id))
 	_send_skills(id)
-	_bcast("toast", ["%s kampa katıldı." % pinfo[id].name])
+	_bcast("toast", ["%s kampa katıldı.", [pinfo[id].name]])
 
 func on_peer_left(id: int) -> void:
 	if pinfo.has(id):
 		_store_player(id)
-		_bcast("toast", ["%s ayrıldı." % pinfo[id].name])
+		_bcast("toast", ["%s ayrıldı.", [pinfo[id].name]])
 		pinfo.erase(id)
 	ready_peers.erase(id)
 	inventories.erase(inv_key(id))
@@ -633,10 +679,11 @@ func _state_for(id: int) -> Dictionary:
 	for p in pinfo:
 		if p != id:
 			var pn := player_node(p)
-			others.append([p, pinfo[p].name, pinfo[p].background,
+			others.append([p, pinfo[p].name, pinfo[p].background, pinfo[p].look,
 				pn.global_position if pn else pinfo[p].pos])
 	return {"time": time_of_day, "res_hp": res_hp, "structures": st, "storages": storages,
-		"loot": loot_taken.keys(), "players": others, "next_sid": next_sid}
+		"loot": loot_taken.keys(), "players": others, "next_sid": next_sid,
+		"animals_dead": animals.state_for_join()}
 
 func _structure_wire(sid: int) -> Dictionary:
 	var s: Dictionary = structures[sid]
@@ -656,15 +703,16 @@ func apply_state(st: Dictionary) -> void:
 	for i in st.loot:
 		set_loot(int(i))
 	for p in st.players:
-		spawn_player(p[0], p[1], p[2], p[3], {})
+		spawn_player(p[0], p[1], p[2], p[3], p[4], {})
+	animals.apply_join_state(st.get("animals_dead", {}))
 
 @rpc("authority", "reliable")
 func set_time(t: float) -> void:
 	time_of_day = t
 
 @rpc("authority", "reliable")
-func toast(text: String) -> void:
-	Game.toast(text)
+func toast(text: String, args := []) -> void:
+	Game.toast(text, args)
 
 @rpc("authority", "reliable")
 func set_inventory(key: String, arr: Array) -> void:
@@ -693,7 +741,7 @@ func set_loot(i: int) -> void:
 		loot_nodes[i].get_child(0).visible = false  # the big jar has been taken
 
 @rpc("authority", "reliable")
-func spawn_player(id: int, pname: String, bg: String, pos: Vector3, stats: Dictionary) -> void:
+func spawn_player(id: int, pname: String, bg: String, look: String, pos: Vector3, stats: Dictionary) -> void:
 	if player_node(id):
 		return
 	var p: Node3D = preload("res://scripts/player/player.gd").new()
@@ -701,6 +749,7 @@ func spawn_player(id: int, pname: String, bg: String, pos: Vector3, stats: Dicti
 	p.peer_id = id
 	p.display_name = pname
 	p.background = bg
+	p.look = look
 	players_node.add_child(p)
 	p.global_position = pos
 	if id == Game.my_id():
@@ -713,14 +762,14 @@ func despawn_player(id: int) -> void:
 	if p:
 		p.queue_free()
 
-func _spawn_player(id: int, pname: String, bg: String, pos: Vector3, stats: Dictionary) -> void:
-	spawn_player(id, pname, bg, pos, stats)
+func _spawn_player(id: int, pname: String, bg: String, look: String, pos: Vector3, stats: Dictionary) -> void:
+	spawn_player(id, pname, bg, look, pos, stats)
 
 # ------------------------------------------------------------------ movement relay
 
 ## Owner -> host (unreliable). Host stores and forwards to everyone else.
 @rpc("any_peer", "unreliable_ordered", "call_remote", 1)
-func relay_state(pos: Vector3, yaw: float, pitch: float, anim: Vector3) -> void:
+func relay_state(pos: Vector3, yaw: float, pitch: float, anim: Vector4) -> void:
 	var id := _sender()
 	var pn := player_node(id)
 	if pn == null or id == Game.my_id():
@@ -731,12 +780,12 @@ func relay_state(pos: Vector3, yaw: float, pitch: float, anim: Vector3) -> void:
 			player_state.rpc_id(p, id, pos, yaw, pitch, anim)
 
 @rpc("authority", "unreliable_ordered", "call_remote", 1)
-func player_state(id: int, pos: Vector3, yaw: float, pitch: float, anim: Vector3) -> void:
+func player_state(id: int, pos: Vector3, yaw: float, pitch: float, anim: Vector4) -> void:
 	var pn := player_node(id)
 	if pn and id != Game.my_id():
 		pn.net_update(pos, yaw, pitch, anim)
 
-func send_my_state(pos: Vector3, yaw: float, pitch: float, anim: Vector3) -> void:
+func send_my_state(pos: Vector3, yaw: float, pitch: float, anim: Vector4) -> void:
 	if Game.is_server():
 		for p in ready_peers:
 			player_state.rpc_id(p, 1, pos, yaw, pitch, anim)
@@ -752,31 +801,49 @@ func report_stats(stats: Dictionary) -> void:
 # ------------------------------------------------------------------ interaction (local)
 
 func prompt_for(kind: String, ref: int) -> String:
+	var key := OS.get_keycode_string(Settings.key_list("interact")[0]) if not Settings.key_list("interact").is_empty() else "E"
+	if Settings.use_touch_ui():
+		key = tr("Etkileşim")
+	return _prompt_raw(kind, ref).replace("[E]", "[%s]" % key)
+
+func _prompt_raw(kind: String, ref: int) -> String:
 	match kind:
 		"resource":
 			var rt: Dictionary = RES_TYPES[resources[ref].t]
-			return "%s — %s [E]" % [rt.name, rt.verb]
+			return "%s — %s [E]" % [tr(rt.name), tr(rt.verb)]
 		"loot":
-			return "Boş erzak küpleri" if loot_taken.has(ref) else "Erzak küpleri — Ara [E]"
+			return tr("Boş erzak küpleri") if loot_taken.has(ref) else tr("Erzak küpleri — Ara [E]")
 		"well":
-			return "Kuyu — Su iç / Tulum doldur [E]"
+			return tr("Kuyu — Su iç / Tulum doldur [E]")
 		"structure":
 			var s: Dictionary = structures.get(ref, {})
 			match s.get("t", ""):
 				"campfire":
-					return "Kamp ateşi — %s [E]" % ("Söndür" if s.state.get("lit", false) else "Yak")
+					return tr("Kamp ateşi — %s [E]") % tr("Söndür" if s.state.get("lit", false) else "Yak")
 				"storage":
-					return "Ortak depo — Aç [E]"
+					return tr("Ortak depo — Aç [E]")
 				"shelter":
-					return "Barınak — Doğma noktası yap [E]"
+					return tr("Barınak — Doğma noktası yap [E]")
 		"storage0":
-			return "Ortak depo (köy) — Aç [E]"
+			return tr("Ortak depo (köy) — Aç [E]")
 		"bed":
-			return "Yatak — Doğma noktası yap [E]"
+			return tr("Yatak — Doğma noktası yap [E]")
+		"animal":
+			return animal_prompt(ref)
 	return ""
+
+func animal_prompt(id: int) -> String:
+	return animals.prompt(id)
 
 func local_interact(kind: String, ref: int) -> void:
 	match kind:
+		"animal":
+			if animals.animals.has(ref) and animals.animals[ref].state == "dead":
+				_to_server("request_butcher", [ref])
+				if Game.local_player:
+					Game.local_player.play_action()
+			elif Game.local_player:
+				Game.local_player.attack()
 		"resource":
 			_to_server("request_gather", [ref])
 			if Game.local_player:
@@ -843,17 +910,79 @@ func request_gather(id: int) -> void:
 		_toast_to(peer, "Envanter dolu.")
 		return
 	inv.add(rt.item, n)
-	var got := "+%d %s" % [n, ItemDB.item_name(rt.item)]
+	var got := {rt.item: n}
 	for b in rt.get("bonus", {}):
 		inv.add(b, rt.bonus[b])
-		got += ", +%d %s" % [rt.bonus[b], ItemDB.item_name(b)]
+		got[b] = rt.bonus[b]
 	var hp := int(res_hp.get(id, rt.hp)) - 1
 	_bcast("set_resource", [id, hp])
+	var snd: String = {"axe": "chop", "pick": "mine"}.get(rt.get("tool", ""), "gather")
+	_bcast("play_sfx_at", [snd, r.p + Vector3(0, 1.0, 0)])
 	if hp <= 0:
 		res_timer[id] = rt.respawn
+		if snd == "chop" and r.t != "dead_tree":
+			_bcast("play_sfx_at", ["tree_fall", r.p + Vector3(0, 2.0, 0)])
 	_send_inv(inv_key(peer))
-	_toast_to(peer, got)
+	_gain_to(peer, got)
 	_gain_xp(peer, rt.skill, 2.0)
+
+## Melee swing. Damage depends on the held item; animals only for now.
+@rpc("any_peer", "reliable")
+func request_attack(origin: Vector3, dir: Vector3, held: String) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	var pn := player_node(peer)
+	if pn == null or origin.distance_to(pn.global_position) > 3.0:
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	var dmg := 6.0
+	var reach := 1.6
+	if held != "" and inv.count(held) > 0:
+		var d: Dictionary = ItemDB.ITEMS.get(held, {})
+		dmg = float(d.get("weapon", 14.0 if d.has("tool") else 6.0))
+		reach = float(d.get("reach", 2.0))
+	dmg *= 1.0 + 0.08 * Skills.level(pinfo[peer].skills, "combat")
+	_bcast("play_sfx_at", ["swing", origin])
+	if animals.hit(peer, origin, dir.normalized(), reach, dmg):
+		_gain_xp(peer, "combat", 3.0)
+
+@rpc("any_peer", "reliable")
+func request_butcher(id: int) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	if not pinfo.has(peer) or not animals.animals.has(id) or not _in_reach(peer, animals.animals[id].p, 1.0):
+		return
+	var drops := animals.butcher(id)
+	if drops.is_empty():
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	var mult := Skills.yield_mult(pinfo[peer].skills, "hunting")
+	var got := {}
+	for k in drops:
+		var n := int(round(drops[k] * mult))
+		inv.add(k, n)
+		got[k] = n
+	_send_inv(inv_key(peer))
+	_gain_to(peer, got)
+	_gain_xp(peer, "hunting", 5.0)
+
+## Host: hurt a player (their own peer applies it to its stats).
+func damage_player(peer: int, amount: float, msg: String) -> void:
+	if peer == Game.my_id():
+		apply_damage(amount, msg)
+	elif pinfo.has(peer):
+		apply_damage.rpc_id(peer, amount, msg)
+
+@rpc("authority", "reliable")
+func apply_damage(amount: float, msg: String) -> void:
+	if Game.local_player:
+		Game.local_player.damage(amount, msg)
+
+@rpc("authority", "reliable")
+func play_sfx_at(id: String, p: Vector3) -> void:
+	Sfx.play_at(id, p)
 
 @rpc("any_peer", "reliable")
 func request_craft(recipe: String) -> void:
@@ -864,6 +993,11 @@ func request_craft(recipe: String) -> void:
 		return
 	var rc: Dictionary = ItemDB.RECIPES[recipe]
 	var inv: Inventory = inventories[inv_key(peer)]
+	if rc.get("needs", "") == "fire":
+		var pn := player_node(peer)
+		if pn == null or not near_lit_fire(pn.global_position, 4.0):
+			_toast_to(peer, "Bunun için yanan bir ateşin başında olmalısın.")
+			return
 	if not inv.has_all(rc.cost):
 		_toast_to(peer, "Malzeme yetersiz.")
 		return
@@ -875,7 +1009,10 @@ func request_craft(recipe: String) -> void:
 		return
 	inv.add(recipe, rc.out)
 	_send_inv(inv_key(peer))
-	_toast_to(peer, "Üretildi: %s" % ItemDB.item_name(recipe))
+	var pn := player_node(peer)
+	if pn:
+		_bcast("play_sfx_at", ["craft", pn.global_position + Vector3(0, 1, 0)])
+	_toast_to(peer, "Üretildi: %s", [ItemDB.ITEMS[recipe].name])
 	_gain_xp(peer, rc.skill, 6.0)
 
 @rpc("any_peer", "reliable")
@@ -903,6 +1040,7 @@ func request_build(type: String, pos: Vector3, rot: float) -> void:
 	if type == "storage":
 		inventories["s:%d" % sid] = Inventory.new(STORAGE_INV)
 	_bcast("add_structure", [sid, _structure_wire(sid)])
+	_bcast("play_sfx_at", ["build", pos])
 	if type == "storage":
 		_send_inv("s:%d" % sid)
 	_send_inv(inv_key(peer))
@@ -1015,13 +1153,11 @@ func request_loot(i: int) -> void:
 	if not pinfo.has(peer) or not _in_reach(peer, settlement.loot_points[i].origin, 1.0):
 		return
 	var inv: Inventory = inventories[inv_key(peer)]
-	var got := []
 	for k in LOOT:
 		inv.add(k, LOOT[k])
-		got.append("+%d %s" % [LOOT[k], ItemDB.item_name(k)])
 	_bcast("set_loot", [i])
 	_send_inv(inv_key(peer))
-	_toast_to(peer, ", ".join(got))
+	_gain_to(peer, LOOT)
 	_gain_xp(peer, "foraging", 3.0)
 
 @rpc("any_peer", "reliable")
@@ -1038,15 +1174,19 @@ func request_use(item: String) -> void:
 	if d.has("returns"):
 		inv.add(d.returns, 1)
 	_send_inv(inv_key(peer))
+	var sick := float(d.get("sick", 0.0))
 	if peer == Game.my_id():
-		apply_consumable(d.food, d.water)
+		apply_consumable(d.food, d.water, sick)
 	else:
-		apply_consumable.rpc_id(peer, d.food, d.water)
+		apply_consumable.rpc_id(peer, d.food, d.water, sick)
 
 @rpc("authority", "reliable")
-func apply_consumable(food: float, water: float) -> void:
+func apply_consumable(food: float, water: float, sick := 0.0) -> void:
 	if Game.local_player:
 		Game.local_player.eat(food, water)
+		Sfx.play("eat")
+		if sick > 0.0:
+			Game.local_player.damage(sick, "Çiğ et midene dokundu.")
 
 @rpc("any_peer", "reliable")
 func request_fill_skin() -> void:
@@ -1100,7 +1240,7 @@ func _store_player(id: int) -> void:
 	var pn := player_node(id)
 	if id == Game.my_id() and pn:
 		info.stats = pn.stats.duplicate()
-	saved_players[info.name] = {"background": info.background, "skills": info.skills,
+	saved_players[info.name] = {"background": info.background, "look": info.look, "skills": info.skills,
 		"stats": info.stats, "pos": v2a(pn.global_position if pn else info.pos),
 		"spawn": v2a(info.spawn), "inv": inventories[inv_key(id)].to_array()}
 
@@ -1125,7 +1265,10 @@ func save_now() -> Error:
 	if not Game.is_server():
 		return ERR_UNAUTHORIZED
 	var err := SaveManager.save_world(slot, make_save())
-	Game.toast("Dünya kaydedildi." if err == OK else "Kayıt hatası: %d" % err)
+	if err == OK:
+		Game.toast("Dünya kaydedildi.")
+	else:
+		Game.toast("Kayıt hatası: %d", [err])
 	return err
 
 func _load_save(d: Dictionary) -> void:
