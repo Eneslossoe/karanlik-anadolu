@@ -1,0 +1,1118 @@
+class_name World
+extends Node3D
+## Root of a running game. Same node path on every peer (/root/Main/World), so
+## all gameplay RPCs live here.
+##
+## Authority model:
+##  * Host owns inventories, resources, structures, storages, loot, time.
+##  * Each player owns its own movement and survival stats; the host relays
+##    movement to the other peers and keeps the latest stats for saving.
+##  * Clients only send requests (request_*); the host validates and broadcasts.
+
+const DAY_LENGTH := 1440.0   ## real seconds per in-game day (24 min)
+const PLAYER_INV := 24
+const STORAGE_INV := 30
+const REACH := 6.0
+
+const RES_TYPES := {
+	"olive_tree":   {"name": "Zeytin Ağacı", "item": "wood", "per_hit": 2, "hp": 8, "respawn": 600.0,
+		"skill": "woodcutting", "tool": "axe", "verb": "Odun kes"},
+	"cypress_tree": {"name": "Servi Ağacı", "item": "wood", "per_hit": 2, "hp": 10, "respawn": 600.0,
+		"skill": "woodcutting", "tool": "axe", "verb": "Odun kes"},
+	"boulder":      {"name": "Kireçtaşı Kaya", "item": "stone", "per_hit": 2, "hp": 10, "respawn": 900.0,
+		"skill": "mining", "tool": "pick", "verb": "Taş kır"},
+	"rock_cluster": {"name": "Taş Yığını", "item": "stone", "per_hit": 1, "hp": 5, "respawn": 600.0,
+		"skill": "mining", "tool": "pick", "verb": "Taş topla"},
+	"berry_bush":   {"name": "Yaban Meyvesi Çalısı", "item": "berries", "per_hit": 1, "hp": 4,
+		"respawn": 420.0, "skill": "foraging", "bonus": {"fiber": 2}, "verb": "Topla"},
+	"mushroom":     {"name": "Porçini Mantarı", "item": "mushroom", "per_hit": 2, "hp": 2,
+		"respawn": 480.0, "skill": "foraging", "verb": "Topla"},
+}
+const LOOT := {"flatbread": 3, "empty_skin": 1, "berries": 3}
+
+signal inventory_changed(key: String)
+signal skills_changed
+
+var config := {}
+var tg: TerrainGen
+var chunks: ChunkManager
+var settlement: SettlementBuilder
+var env: Environment
+var sun: DirectionalLight3D
+var moon: DirectionalLight3D
+var hud: Node
+
+var time_of_day := 8.5           ## hours
+var resources: Array = []        ## [{t, p, y, s}]
+var res_hp := {}                 ## id -> hp (only damaged ones)
+var res_timer := {}              ## host: id -> seconds until respawn
+var structures := {}             ## sid -> {t, p, r, state}
+var structure_nodes := {}        ## sid -> Node3D
+var next_sid := 1
+var inventories := {}            ## key -> Inventory
+var loot_taken := {}             ## loot index -> true
+var loot_nodes := {}
+var my_skills := {}
+
+# Host only.
+var ready_peers: Array[int] = []
+var pinfo := {}                  ## peer -> {name, background, skills, stats, spawn}
+var saved_players := {}          ## name -> saved data
+var slot := ""
+var _time_sync := 0.0
+var _autosave := 300.0
+
+var players_node: Node3D
+var structures_node: Node3D
+
+## Host: {"host": true, "slot": str, "seed": int, "save": dict}
+## Client: {"host": false, "welcome": dict}
+func setup(p_config: Dictionary) -> void:
+	config = p_config
+
+func _ready() -> void:
+	name = "World"
+	Game.world = self
+	var seed := 0
+	if config.host:
+		slot = config.slot
+		var save: Dictionary = config.get("save", {})
+		seed = int(save.get("seed", config.get("seed", 1200)))
+	else:
+		seed = int(config.welcome.seed)
+		time_of_day = float(config.welcome.time)
+	var t0 := Time.get_ticks_msec()
+	tg = TerrainGen.new(seed)
+	tg.build()
+	_build_environment()
+	_build_terrain()
+	_build_water()
+	settlement = SettlementBuilder.new(tg)
+	add_child(settlement.build())
+	_build_backdrop()
+	_gen_resources()
+	_place_loot()
+	_place_landmarks()
+	players_node = Node3D.new()
+	players_node.name = "Players"
+	add_child(players_node)
+	structures_node = Node3D.new()
+	structures_node.name = "Structures"
+	add_child(structures_node)
+	chunks.build_far()
+	print("[World] built in %d ms, seed %d, %d resources" % [Time.get_ticks_msec() - t0, seed, resources.size()])
+	if not Game.user_args().has("--no-hud"):
+		hud = preload("res://scripts/ui/hud.gd").new()
+		add_child(hud)
+	Settings.changed.connect(_apply_settings)
+	_apply_settings()
+	if config.host:
+		_host_start(config.get("save", {}))
+	else:
+		client_ready.rpc_id(1)
+
+func _exit_tree() -> void:
+	if Game.world == self:
+		Game.world = null
+		Game.local_player = null
+
+# ------------------------------------------------------------------ building
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	env = Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.32, 0.47, 0.68)
+	sm.sky_horizon_color = Color(0.72, 0.72, 0.68)
+	sm.ground_horizon_color = Color(0.55, 0.52, 0.45)
+	sm.ground_bottom_color = Color(0.2, 0.18, 0.15)
+	sm.sun_angle_max = 20.0
+	sm.sky_curve = 0.12
+	sky.sky_material = sm
+	env.sky = sky
+	env.background_mode = Environment.BG_SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.8
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 6.0
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.68, 0.7, 0.72)
+	env.fog_density = 0.0016
+	env.fog_aerial_perspective = 0.6
+	env.fog_sky_affect = 0.3
+	env.volumetric_fog_density = 0.008
+	env.volumetric_fog_albedo = Color(0.85, 0.85, 0.8)
+	env.volumetric_fog_anisotropy = 0.6
+	env.volumetric_fog_length = 120.0
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.6
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.05
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.05
+	env.adjustment_contrast = 1.05
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_blend_splits = true
+	sun.light_angular_distance = 0.8
+	add_child(sun)
+	moon = DirectionalLight3D.new()
+	moon.name = "Moon"
+	moon.light_color = Color(0.55, 0.65, 0.9)
+	moon.shadow_enabled = false
+	add_child(moon)
+	_update_sun()
+
+func _build_terrain() -> void:
+	chunks = ChunkManager.new()
+	chunks.name = "Terrain"
+	add_child(chunks)
+	chunks.setup(self, tg)
+	var body := StaticBody3D.new()
+	body.name = "TerrainBody"
+	var cs := CollisionShape3D.new()
+	cs.shape = tg.build_collision()
+	body.add_child(cs)
+	add_child(body)
+
+func _build_water() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var step := 4.0
+	var w := 16.0
+	var z := -float(TerrainGen.HALF)
+	while z < TerrainGen.HALF:
+		var xa := tg.river_x(z)
+		var xb := tg.river_x(z + step)
+		var a0 := Vector3(xa - w, TerrainGen.WATER, z)
+		var a1 := Vector3(xa + w, TerrainGen.WATER, z)
+		var b0 := Vector3(xb - w, TerrainGen.WATER, z + step)
+		var b1 := Vector3(xb + w, TerrainGen.WATER, z + step)
+		for v in [[a0, Vector2(0, z)], [a1, Vector2(w * 2, z)], [b0, Vector2(0, z + step)],
+				[a1, Vector2(w * 2, z)], [b1, Vector2(w * 2, z + step)], [b0, Vector2(0, z + step)]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(v[1])
+			st.add_vertex(v[0])
+		z += step
+	var mi := MeshInstance3D.new()
+	mi.name = "River"
+	mi.mesh = st.commit()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://assets/shaders/water.gdshader")
+	for p in ["n1", "n2"]:
+		var nt := NoiseTexture2D.new()
+		var n := FastNoiseLite.new()
+		n.frequency = 0.03 if p == "n1" else 0.05
+		nt.noise = n
+		nt.seamless = true
+		nt.as_normal_map = true
+		nt.bump_strength = 4.0
+		m.set_shader_parameter(p, nt)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+## Meshy mountain peaks on the horizon beyond the playable edge.
+func _build_backdrop() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = tg.seed + 5
+	for i in 14:
+		var a := TAU * i / 14.0 + rng.randf_range(-0.1, 0.1)
+		var r := rng.randf_range(300.0, 360.0)
+		var n := AssetLibrary.instance("mountain_peak")
+		var s := rng.randf_range(1.0, 1.8)
+		n.transform = Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.4, s, s * 1.4)),
+			Vector3(cos(a) * r, 10.0, sin(a) * r))
+		for mi in n.find_children("*", "GeometryInstance3D", true, false):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(n)
+
+func _gen_resources() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = tg.seed * 31 + 7
+	var tries := 9000
+	for i in tries:
+		var x := rng.randf_range(-TerrainGen.HALF + 30, TerrainGen.HALF - 30)
+		var z := rng.randf_range(-TerrainGen.HALF + 30, TerrainGen.HALF - 30)
+		if tg.in_settlement(x, z, 6.0) or tg.river_dist(x, z) < 13.0:
+			continue
+		var slope := tg.slope_at(x, z)
+		var forest := tg.forest.get_noise_2d(x, z)
+		var rocky := 1.0 - smoothstep(30.0, 110.0, Vector2(x, z).distance_to(TerrainGen.ROCKY))
+		var t := ""
+		var roll := rng.randf()
+		if rocky > 0.2 and roll < 0.35 * rocky:
+			t = "boulder" if rng.randf() < 0.6 else "rock_cluster"
+		elif slope > 0.35:
+			continue
+		elif forest > 0.15 and roll < 0.55:
+			t = "cypress_tree" if rng.randf() < 0.45 else "olive_tree"
+		elif forest > -0.1 and roll < 0.06:
+			t = "olive_tree"
+		elif roll < 0.03:
+			t = "berry_bush"
+		elif forest > 0.05 and roll < 0.62:
+			t = "berry_bush"
+		elif forest > 0.2 and roll < 0.7:
+			t = "mushroom"
+		elif roll < 0.05:
+			t = "rock_cluster"
+		if t == "":
+			continue
+		var p := Vector3(x, tg.height_at(x, z), z)
+		var near := false
+		for j in range(maxi(0, resources.size() - 60), resources.size()):
+			if Vector2(resources[j].p.x, resources[j].p.z).distance_to(Vector2(x, z)) < 3.5:
+				near = true
+				break
+		if near:
+			continue
+		var s := rng.randf_range(0.8, 1.25)
+		if t == "boulder":
+			s = rng.randf_range(0.6, 1.6)
+		resources.append({"t": t, "p": p, "y": rng.randf() * TAU, "s": s})
+	# A guaranteed starter grove and rocks near the settlement.
+	var c := Vector3(TerrainGen.SETTLEMENT.x, 0, TerrainGen.SETTLEMENT.y)
+	var starter := [["olive_tree", Vector3(58, 0, 8)], ["olive_tree", Vector3(62, 0, -6)],
+		["cypress_tree", Vector3(55, 0, -16)], ["berry_bush", Vector3(52, 0, 2)],
+		["berry_bush", Vector3(50, 0, -9)], ["rock_cluster", Vector3(48, 0, 16)],
+		["boulder", Vector3(60, 0, 22)], ["rock_cluster", Vector3(-52, 0, 10)],
+		["berry_bush", Vector3(-50, 0, -6)], ["olive_tree", Vector3(-58, 0, -14)],
+		["mushroom", Vector3(56, 0, -12)], ["mushroom", Vector3(-55, 0, -18)]]
+	for e in starter:
+		var p: Vector3 = c + e[1]
+		p.y = tg.height_at(p.x, p.z)
+		resources.append({"t": e[0], "p": p, "y": rng.randf() * TAU, "s": 1.0})
+	for id in resources.size():
+		chunks.register_resource(id, resources[id].p)
+
+func resource_alive(id: int) -> bool:
+	return int(res_hp.get(id, RES_TYPES[resources[id].t].hp)) > 0
+
+func resource_transform(id: int) -> Transform3D:
+	var r: Dictionary = resources[id]
+	return Transform3D(Basis(Vector3.UP, r.y).scaled(Vector3.ONE * r.s), r.p - Vector3(0, 0.1, 0))
+
+func make_resource_node(id: int) -> Node3D:
+	var r: Dictionary = resources[id]
+	var body := Interactable.new()
+	body.kind = "resource"
+	body.ref = id
+	body.name = "R%d" % id
+	body.transform = resource_transform(id)
+	var model := AssetLibrary.instance(r.t)
+	body.add_child(model)
+	var cs := CollisionShape3D.new()
+	if r.t.ends_with("_tree"):
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 0.35
+		cyl.height = 4.0
+		cs.shape = cyl
+		cs.position.y = 2.0
+	elif r.t == "mushroom":
+		var sph := SphereShape3D.new()
+		sph.radius = 0.3
+		cs.shape = sph
+		cs.position.y = 0.2
+	elif r.t == "berry_bush":
+		var sph := SphereShape3D.new()
+		sph.radius = 0.7
+		cs.shape = sph
+		cs.position.y = 0.5
+	else:
+		cs.shape = AssetLibrary.convex_shape(r.t, model)
+	body.add_child(cs)
+	return body
+
+func _place_loot() -> void:
+	for i in settlement.loot_points.size():
+		var b := Interactable.new()
+		b.kind = "loot"
+		b.ref = i
+		b.transform = settlement.loot_points[i]
+		b.add_child(AssetLibrary.instance("amphorae"))
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(1.6, 1.0, 0.6)
+		cs.shape = bs
+		cs.position.y = 0.5
+		b.add_child(cs)
+		add_child(b)
+		loot_nodes[i] = b
+	var st := Interactable.new()
+	st.kind = "storage0"
+	st.transform = settlement.storage_point
+	st.add_child(AssetLibrary.instance("crates_barrel"))
+	var scs := CollisionShape3D.new()
+	var sbs := BoxShape3D.new()
+	sbs.size = Vector3(1.8, 1.4, 1.8)
+	scs.shape = sbs
+	scs.position.y = 0.7
+	st.add_child(scs)
+	add_child(st)
+	var bed := Interactable.new()
+	bed.kind = "bed"
+	bed.transform = settlement.bed_point
+	var bcs := CollisionShape3D.new()
+	var bbs := BoxShape3D.new()
+	bbs.size = Vector3(1.4, 0.7, 1.0)
+	bcs.shape = bbs
+	bcs.position.y = 0.35
+	bed.add_child(bcs)
+	add_child(bed)
+	for wp in settlement.water_points:
+		var w := Interactable.new()
+		w.kind = "well"
+		w.ref = 0
+		w.position = Vector3(wp.x, tg.height_at(wp.x, wp.z), wp.z)
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 1.3
+		cyl.height = 1.2
+		cs.shape = cyl
+		cs.position.y = 0.6
+		w.add_child(cs)
+		add_child(w)
+
+## Mysterious dormant giants in the rocky ridge (static: models are not rigged yet).
+func _place_landmarks() -> void:
+	for e in [["cyclops", Vector2(105, -92), 2.6], ["ogre", Vector2(138, -120), -0.7]]:
+		var x: float = e[1].x
+		var z: float = e[1].y
+		var n := AssetLibrary.instance(e[0])
+		n.transform = Transform3D(Basis(Vector3.UP, e[2]), Vector3(x, tg.height_at(x, z) - 0.05, z))
+		add_child(n)
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		cs.shape = AssetLibrary.convex_shape(e[0], n)
+		sb.add_child(cs)
+		sb.transform = n.transform
+		add_child(sb)
+
+# ------------------------------------------------------------------ settings
+
+func _apply_settings() -> void:
+	Settings.apply(get_viewport(), env, sun)
+	chunks.apply_settings()
+	env.fog_density = 0.0016 * 450.0 / Settings.current().view_dist
+
+# ------------------------------------------------------------------ frame
+
+func _process(delta: float) -> void:
+	time_of_day = fmod(time_of_day + delta * 24.0 / DAY_LENGTH, 24.0)
+	_update_sun()
+	if not Game.is_server():
+		return
+	_time_sync -= delta
+	if _time_sync <= 0.0:
+		_time_sync = 10.0
+		for p in ready_peers:
+			set_time.rpc_id(p, time_of_day)
+	for id in res_timer.keys():
+		res_timer[id] -= delta
+		if res_timer[id] <= 0.0:
+			res_timer.erase(id)
+			_bcast("set_resource", [id, int(RES_TYPES[resources[id].t].hp)])
+	_autosave -= delta
+	if _autosave <= 0.0:
+		_autosave = 300.0
+		save_now()
+
+func _update_sun() -> void:
+	if sun == null:
+		return
+	# Sun angle: rises 6h, sets 18h.
+	var a := (time_of_day - 6.0) / 12.0 * PI
+	var elev := sin(a)
+	sun.rotation = Vector3(-a, deg_to_rad(-35.0), 0.0)
+	var day := clampf(elev * 3.0, 0.0, 1.0)
+	var warm := 1.0 - clampf(elev * 2.5, 0.0, 1.0)
+	sun.light_energy = day * 1.25
+	sun.light_color = Color(1.0, 0.93, 0.82).lerp(Color(1.0, 0.6, 0.35), warm)
+	sun.visible = day > 0.0
+	moon.rotation = Vector3(-a + PI, deg_to_rad(20.0), 0.0)
+	moon.light_energy = clampf(-elev * 2.0, 0.0, 1.0) * 0.18
+	moon.visible = moon.light_energy > 0.0
+	env.ambient_light_energy = lerpf(0.12, 0.85, day)
+	env.background_energy_multiplier = lerpf(0.08, 1.0, day)
+	env.fog_light_color = Color(0.68, 0.7, 0.72).lerp(Color(0.85, 0.6, 0.45), warm * day).lerp(Color(0.05, 0.06, 0.09), 1.0 - day)
+
+# ------------------------------------------------------------------ helpers
+
+func _bcast(method: String, args: Array) -> void:
+	for p in ready_peers:
+		callv("rpc_id", [p, method] + args)
+	callv(method, args)
+
+func _sender() -> int:
+	var id := multiplayer.get_remote_sender_id()
+	return id if id != 0 else 1
+
+func _to_server(method: String, args: Array) -> void:
+	if Game.is_server():
+		callv(method, args)
+	else:
+		callv("rpc_id", [1, method] + args)
+
+func inv_key(peer: int) -> String:
+	return "p:%d" % peer
+
+func my_inventory() -> Inventory:
+	return inventories.get(inv_key(Game.my_id()))
+
+func player_node(peer: int) -> Node3D:
+	return players_node.get_node_or_null(str(peer))
+
+static func v2a(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
+
+static func a2v(a) -> Vector3:
+	return Vector3(a[0], a[1], a[2]) if a is Array and a.size() == 3 else Vector3.ZERO
+
+func _send_inv(key: String) -> void:
+	var arr: Array = inventories[key].to_array()
+	if key.begins_with("p:"):
+		var owner := int(key.substr(2))
+		if owner == Game.my_id():
+			set_inventory(key, arr)
+		elif owner in ready_peers:
+			set_inventory.rpc_id(owner, key, arr)
+	else:
+		_bcast("set_inventory", [key, arr])
+
+func _send_skills(peer: int) -> void:
+	var s: Dictionary = pinfo[peer].skills
+	if peer == Game.my_id():
+		set_skills(s)
+	else:
+		set_skills.rpc_id(peer, s)
+
+func _toast_to(peer: int, text: String) -> void:
+	if peer == Game.my_id():
+		Game.toast(text)
+	else:
+		toast.rpc_id(peer, text)
+
+func _gain_xp(peer: int, skill: String, amount: float) -> void:
+	var s: Dictionary = pinfo[peer].skills
+	var before := Skills.level(s, skill)
+	s[skill] = float(s.get(skill, 0.0)) + amount
+	var after := Skills.level(s, skill)
+	if after > before:
+		_toast_to(peer, "%s seviyesi %d!" % [Skills.SKILLS[skill], after])
+	_send_skills(peer)
+
+func _in_reach(peer: int, p: Vector3, extra := 0.0) -> bool:
+	var pn := player_node(peer)
+	return pn != null and pn.global_position.distance_to(p) < REACH + extra
+
+# ------------------------------------------------------------------ session (host)
+
+func make_welcome() -> Dictionary:
+	return {"seed": tg.seed, "time": time_of_day}
+
+func _host_start(save: Dictionary) -> void:
+	inventories["s:0"] = Inventory.new(STORAGE_INV)
+	if not save.is_empty():
+		_load_save(save)
+	pinfo[1] = _new_pinfo(Net.players[1].name, Net.players[1].background)
+	inventories[inv_key(1)] = _restore_inventory(pinfo[1])
+	_spawn_player(1, pinfo[1].name, pinfo[1].background, pinfo[1].pos, pinfo[1].stats)
+	set_spawn(pinfo[1].spawn)
+	_send_inv(inv_key(1))
+	_send_inv("s:0")
+	_send_skills(1)
+	if save.is_empty():
+		Game.toast("Terk edilmiş bir yerleşimde uyandın. Hayatta kal.")
+
+func _new_pinfo(pname: String, bg: String) -> Dictionary:
+	var spawn_i := pinfo.size() % settlement.spawn_points.size()
+	var d := {"name": pname, "background": bg, "skills": Skills.new_skills(bg),
+		"stats": {"health": 100.0, "hunger": 80.0, "thirst": 75.0, "stamina": 100.0},
+		"pos": settlement.spawn_points[spawn_i] + Vector3(0, 0.2, 0),
+		"spawn": settlement.spawn_points[spawn_i], "inv": [], "new": true}
+	if saved_players.has(pname):
+		var s: Dictionary = saved_players[pname]
+		d.background = s.get("background", bg)
+		d.skills = s.get("skills", d.skills)
+		d.stats = s.get("stats", d.stats)
+		d.pos = a2v(s.get("pos")) + Vector3(0, 0.3, 0)
+		d.spawn = a2v(s.get("spawn", v2a(d.spawn)))
+		d.inv = s.get("inv", [])
+		d.new = false
+	return d
+
+func _restore_inventory(info: Dictionary) -> Inventory:
+	var inv := Inventory.new(PLAYER_INV)
+	if info.inv.is_empty() and info.new:
+		inv.add("berries", 2)
+	else:
+		inv.from_array(info.inv)
+	if Game.user_args().has("--test-kit"):
+		for k in {"wood": 40, "stone": 40, "fiber": 30}.keys():
+			inv.add(k, {"wood": 40, "stone": 40, "fiber": 30}[k])
+	return inv
+
+@rpc("any_peer", "reliable")
+func client_ready() -> void:
+	if not Game.is_server():
+		return
+	var id := _sender()
+	if not Net.players.has(id) or id in ready_peers:
+		return
+	pinfo[id] = _new_pinfo(Net.players[id].name, Net.players[id].background)
+	inventories[inv_key(id)] = _restore_inventory(pinfo[id])
+	ready_peers.append(id)
+	apply_state.rpc_id(id, _state_for(id))
+	_bcast("spawn_player", [id, pinfo[id].name, pinfo[id].background, pinfo[id].pos, pinfo[id].stats])
+	set_spawn.rpc_id(id, pinfo[id].spawn)
+	_send_inv(inv_key(id))
+	_send_skills(id)
+	_bcast("toast", ["%s kampa katıldı." % pinfo[id].name])
+
+func on_peer_left(id: int) -> void:
+	if pinfo.has(id):
+		_store_player(id)
+		_bcast("toast", ["%s ayrıldı." % pinfo[id].name])
+		pinfo.erase(id)
+	ready_peers.erase(id)
+	inventories.erase(inv_key(id))
+	_bcast("despawn_player", [id])
+
+func _state_for(id: int) -> Dictionary:
+	var st := {}
+	for sid in structures:
+		st[sid] = _structure_wire(sid)
+	var storages := {}
+	for k in inventories:
+		if k.begins_with("s:"):
+			storages[k] = inventories[k].to_array()
+	var others := []
+	for p in pinfo:
+		if p != id:
+			var pn := player_node(p)
+			others.append([p, pinfo[p].name, pinfo[p].background,
+				pn.global_position if pn else pinfo[p].pos])
+	return {"time": time_of_day, "res_hp": res_hp, "structures": st, "storages": storages,
+		"loot": loot_taken.keys(), "players": others, "next_sid": next_sid}
+
+func _structure_wire(sid: int) -> Dictionary:
+	var s: Dictionary = structures[sid]
+	return {"t": s.t, "p": s.p, "r": s.r, "state": s.state}
+
+# ------------------------------------------------------------------ client side state
+
+@rpc("authority", "reliable")
+func apply_state(st: Dictionary) -> void:
+	time_of_day = st.time
+	for id in st.res_hp:
+		set_resource(int(id), int(st.res_hp[id]))
+	for sid in st.structures:
+		add_structure(int(sid), st.structures[sid])
+	for k in st.storages:
+		set_inventory(k, st.storages[k])
+	for i in st.loot:
+		set_loot(int(i))
+	for p in st.players:
+		spawn_player(p[0], p[1], p[2], p[3], {})
+
+@rpc("authority", "reliable")
+func set_time(t: float) -> void:
+	time_of_day = t
+
+@rpc("authority", "reliable")
+func toast(text: String) -> void:
+	Game.toast(text)
+
+@rpc("authority", "reliable")
+func set_inventory(key: String, arr: Array) -> void:
+	if not inventories.has(key):
+		inventories[key] = Inventory.new(PLAYER_INV if key.begins_with("p:") else STORAGE_INV)
+	inventories[key].from_array(arr)
+	inventory_changed.emit(key)
+
+@rpc("authority", "reliable")
+func set_skills(s: Dictionary) -> void:
+	my_skills = s
+	skills_changed.emit()
+
+@rpc("authority", "reliable")
+func set_resource(id: int, hp: int) -> void:
+	if hp >= int(RES_TYPES[resources[id].t].hp):
+		res_hp.erase(id)
+	else:
+		res_hp[id] = hp
+	chunks.refresh_resource(id)
+
+@rpc("authority", "reliable")
+func set_loot(i: int) -> void:
+	loot_taken[i] = true
+	if loot_nodes.has(i):
+		loot_nodes[i].get_child(0).scale = Vector3(1, 0.98, 1)
+
+@rpc("authority", "reliable")
+func spawn_player(id: int, pname: String, bg: String, pos: Vector3, stats: Dictionary) -> void:
+	if player_node(id):
+		return
+	var p: Node3D = preload("res://scripts/player/player.gd").new()
+	p.name = str(id)
+	p.peer_id = id
+	p.display_name = pname
+	p.background = bg
+	players_node.add_child(p)
+	p.global_position = pos
+	if id == Game.my_id():
+		p.stats.merge(stats, true)
+		chunks.force_load_around(pos)
+
+@rpc("authority", "reliable")
+func despawn_player(id: int) -> void:
+	var p := player_node(id)
+	if p:
+		p.queue_free()
+
+func _spawn_player(id: int, pname: String, bg: String, pos: Vector3, stats: Dictionary) -> void:
+	spawn_player(id, pname, bg, pos, stats)
+
+# ------------------------------------------------------------------ movement relay
+
+## Owner -> host (unreliable). Host stores and forwards to everyone else.
+@rpc("any_peer", "unreliable_ordered", "call_remote", 1)
+func relay_state(pos: Vector3, yaw: float, pitch: float, anim: Vector3) -> void:
+	var id := _sender()
+	var pn := player_node(id)
+	if pn == null or id == Game.my_id():
+		return
+	pn.net_update(pos, yaw, pitch, anim)
+	for p in ready_peers:
+		if p != id:
+			player_state.rpc_id(p, id, pos, yaw, pitch, anim)
+
+@rpc("authority", "unreliable_ordered", "call_remote", 1)
+func player_state(id: int, pos: Vector3, yaw: float, pitch: float, anim: Vector3) -> void:
+	var pn := player_node(id)
+	if pn and id != Game.my_id():
+		pn.net_update(pos, yaw, pitch, anim)
+
+func send_my_state(pos: Vector3, yaw: float, pitch: float, anim: Vector3) -> void:
+	if Game.is_server():
+		for p in ready_peers:
+			player_state.rpc_id(p, 1, pos, yaw, pitch, anim)
+	else:
+		relay_state.rpc_id(1, pos, yaw, pitch, anim)
+
+@rpc("any_peer", "reliable")
+func report_stats(stats: Dictionary) -> void:
+	var id := _sender()
+	if pinfo.has(id):
+		pinfo[id].stats = stats
+
+# ------------------------------------------------------------------ interaction (local)
+
+func prompt_for(kind: String, ref: int) -> String:
+	match kind:
+		"resource":
+			var rt: Dictionary = RES_TYPES[resources[ref].t]
+			return "%s — %s [E]" % [rt.name, rt.verb]
+		"loot":
+			return "Boş erzak küpleri" if loot_taken.has(ref) else "Erzak küpleri — Ara [E]"
+		"well":
+			return "Kuyu — Su iç / Tulum doldur [E]"
+		"structure":
+			var s: Dictionary = structures.get(ref, {})
+			match s.get("t", ""):
+				"campfire":
+					return "Kamp ateşi — %s [E]" % ("Söndür" if s.state.get("lit", false) else "Yak")
+				"storage":
+					return "Ortak depo — Aç [E]"
+				"shelter":
+					return "Barınak — Doğma noktası yap [E]"
+		"storage0":
+			return "Ortak depo (köy) — Aç [E]"
+		"bed":
+			return "Yatak — Doğma noktası yap [E]"
+	return ""
+
+func local_interact(kind: String, ref: int) -> void:
+	match kind:
+		"resource":
+			_to_server("request_gather", [ref])
+			if Game.local_player:
+				Game.local_player.play_action()
+		"loot":
+			_to_server("request_loot", [ref])
+		"well":
+			drink_water()
+		"structure":
+			var s: Dictionary = structures.get(ref, {})
+			match s.get("t", ""):
+				"storage":
+					if hud:
+						hud.open_storage("s:%d" % ref)
+				_:
+					_to_server("request_structure", [ref])
+		"storage0":
+			if hud:
+				hud.open_storage("s:0")
+		"bed":
+			_to_server("request_set_spawn", [-1])
+
+func drink_water() -> void:
+	if Game.local_player:
+		Game.local_player.drink(30.0)
+	_to_server("request_fill_skin", [])
+
+func near_water(p: Vector3) -> bool:
+	if tg.river_dist(p.x, p.z) < 16.0 and p.y < TerrainGen.WATER + 2.5:
+		return true
+	for wp in settlement.water_points:
+		if Vector2(wp.x, wp.z).distance_to(Vector2(p.x, p.z)) < 3.0:
+			return true
+	return false
+
+func near_lit_fire(p: Vector3, r := 5.0) -> bool:
+	for sid in structures:
+		var s: Dictionary = structures[sid]
+		if s.t == "campfire" and s.state.get("lit", false) and s.p.distance_to(p) < r:
+			return true
+	return false
+
+# ------------------------------------------------------------------ requests (host)
+
+@rpc("any_peer", "reliable")
+func request_gather(id: int) -> void:
+	if not Game.is_server() or id < 0 or id >= resources.size():
+		return
+	var peer := _sender()
+	if not pinfo.has(peer) or not resource_alive(id) or not _in_reach(peer, resources[id].p, 2.5):
+		return
+	var r: Dictionary = resources[id]
+	var rt: Dictionary = RES_TYPES[r.t]
+	var inv: Inventory = inventories[inv_key(peer)]
+	var amount := float(rt.per_hit) * Skills.yield_mult(pinfo[peer].skills, rt.skill)
+	if rt.has("tool"):
+		for item in ItemDB.ITEMS:
+			if ItemDB.ITEMS[item].get("tool", "") == rt.tool and inv.count(item) > 0:
+				amount *= 2.0
+				break
+	var n := int(floor(amount + randf() * fmod(amount, 1.0)))
+	n = maxi(1, n)
+	if not inv.can_fit(rt.item, n):
+		_toast_to(peer, "Envanter dolu.")
+		return
+	inv.add(rt.item, n)
+	var got := "+%d %s" % [n, ItemDB.item_name(rt.item)]
+	for b in rt.get("bonus", {}):
+		inv.add(b, rt.bonus[b])
+		got += ", +%d %s" % [rt.bonus[b], ItemDB.item_name(b)]
+	var hp := int(res_hp.get(id, rt.hp)) - 1
+	_bcast("set_resource", [id, hp])
+	if hp <= 0:
+		res_timer[id] = rt.respawn
+	_send_inv(inv_key(peer))
+	_toast_to(peer, got)
+	_gain_xp(peer, rt.skill, 2.0)
+
+@rpc("any_peer", "reliable")
+func request_craft(recipe: String) -> void:
+	if not Game.is_server() or not ItemDB.RECIPES.has(recipe):
+		return
+	var peer := _sender()
+	if not pinfo.has(peer):
+		return
+	var rc: Dictionary = ItemDB.RECIPES[recipe]
+	var inv: Inventory = inventories[inv_key(peer)]
+	if not inv.has_all(rc.cost):
+		_toast_to(peer, "Malzeme yetersiz.")
+		return
+	inv.remove_all(rc.cost)
+	if not inv.can_fit(recipe, rc.out):
+		for k in rc.cost:
+			inv.add(k, rc.cost[k])
+		_toast_to(peer, "Envanter dolu.")
+		return
+	inv.add(recipe, rc.out)
+	_send_inv(inv_key(peer))
+	_toast_to(peer, "Üretildi: %s" % ItemDB.item_name(recipe))
+	_gain_xp(peer, rc.skill, 6.0)
+
+@rpc("any_peer", "reliable")
+func request_build(type: String, pos: Vector3, rot: float) -> void:
+	if not Game.is_server() or not ItemDB.BUILDABLES.has(type):
+		return
+	var peer := _sender()
+	if not pinfo.has(peer):
+		return
+	var reason := build_blocker(type, pos)
+	if reason == "" and not _in_reach(peer, pos, 4.0):
+		reason = "Çok uzak."
+	var b: Dictionary = ItemDB.BUILDABLES[type]
+	var inv: Inventory = inventories[inv_key(peer)]
+	if reason == "" and not inv.has_all(b.cost):
+		reason = "Malzeme yetersiz: %s" % ItemDB.cost_text(b.cost)
+	if reason != "":
+		_toast_to(peer, reason)
+		return
+	inv.remove_all(b.cost)
+	var sid := next_sid
+	next_sid += 1
+	pos.y = tg.height_at(pos.x, pos.z)
+	structures[sid] = {"t": type, "p": pos, "r": rot, "state": {"lit": true} if type == "campfire" else {}}
+	if type == "storage":
+		inventories["s:%d" % sid] = Inventory.new(STORAGE_INV)
+	_bcast("add_structure", [sid, _structure_wire(sid)])
+	if type == "storage":
+		_send_inv("s:%d" % sid)
+	_send_inv(inv_key(peer))
+	_gain_xp(peer, "building", 8.0)
+
+## Shared by the build preview (client) and the host validation.
+func build_blocker(type: String, pos: Vector3) -> String:
+	var b: Dictionary = ItemDB.BUILDABLES[type]
+	if tg.river_dist(pos.x, pos.z) < 11.0 or tg.height_at(pos.x, pos.z) < TerrainGen.WATER + 0.3:
+		return "Suya inşa edilemez."
+	if tg.slope_at(pos.x, pos.z) > 0.25:
+		return "Zemin çok eğimli."
+	for sid in structures:
+		var s: Dictionary = structures[sid]
+		if s.p.distance_to(pos) < b.radius + ItemDB.BUILDABLES[s.t].radius:
+			return "Başka bir yapıya çok yakın."
+	return ""
+
+@rpc("authority", "reliable")
+func add_structure(sid: int, d: Dictionary) -> void:
+	structures[sid] = {"t": d.t, "p": d.p, "r": d.r, "state": d.state}
+	next_sid = maxi(next_sid, sid + 1)
+	if structure_nodes.has(sid):
+		return
+	var body := Interactable.new()
+	body.kind = "structure"
+	body.ref = sid
+	body.name = "S%d" % sid
+	body.transform = Transform3D(Basis(Vector3.UP, d.r), d.p)
+	body.add_child(AssetLibrary.instance(ItemDB.BUILDABLES[d.t].model))
+	var cs := CollisionShape3D.new()
+	match d.t:
+		"campfire":
+			var cyl := CylinderShape3D.new()
+			cyl.radius = 0.7
+			cyl.height = 0.4
+			cs.shape = cyl
+			cs.position.y = 0.2
+		"shelter":
+			var bx := BoxShape3D.new()
+			bx.size = Vector3(3.2, 0.3, 0.3)
+			cs.shape = bx
+			cs.position = Vector3(0, 2.3, -1.0)
+			var back := CollisionShape3D.new()
+			var bb := BoxShape3D.new()
+			bb.size = Vector3(0.2, 2.4, 0.2)
+			back.shape = bb
+			back.position = Vector3(-1.4, 1.2, -1.0)
+			body.add_child(back)
+		_:
+			var bx := BoxShape3D.new()
+			bx.size = Vector3(1.6, 1.4, 1.6)
+			cs.shape = bx
+			cs.position.y = 0.7
+	body.add_child(cs)
+	structures_node.add_child(body)
+	structure_nodes[sid] = body
+	_refresh_structure(sid)
+
+@rpc("authority", "reliable")
+func set_structure_state(sid: int, state: Dictionary) -> void:
+	if structures.has(sid):
+		structures[sid].state = state
+		_refresh_structure(sid)
+
+func _refresh_structure(sid: int) -> void:
+	var s: Dictionary = structures[sid]
+	var n: Node = structure_nodes.get(sid)
+	if n and s.t == "campfire":
+		var fire := n.find_child("Fire", true, false)
+		if fire:
+			fire.visible = s.state.get("lit", false)
+
+@rpc("any_peer", "reliable")
+func request_structure(sid: int) -> void:
+	if not Game.is_server() or not structures.has(sid):
+		return
+	var peer := _sender()
+	if not _in_reach(peer, structures[sid].p, 1.0):
+		return
+	var s: Dictionary = structures[sid]
+	match s.t:
+		"campfire":
+			var st: Dictionary = s.state.duplicate()
+			st.lit = not st.get("lit", false)
+			_bcast("set_structure_state", [sid, st])
+		"shelter":
+			request_set_spawn_for(peer, s.p + Vector3(0, 0.3, 0.6))
+
+@rpc("any_peer", "reliable")
+func request_set_spawn(_sid: int) -> void:
+	var peer := _sender()
+	request_set_spawn_for(peer, settlement.bed_point.origin + Vector3(0, 0.4, 0.8))
+
+func request_set_spawn_for(peer: int, p: Vector3) -> void:
+	if not pinfo.has(peer):
+		return
+	pinfo[peer].spawn = p
+	_toast_to(peer, "Doğma noktası ayarlandı.")
+	if peer == Game.my_id():
+		set_spawn(p)
+	else:
+		set_spawn.rpc_id(peer, p)
+
+@rpc("authority", "reliable")
+func set_spawn(p: Vector3) -> void:
+	if Game.local_player:
+		Game.local_player.spawn_point = p
+
+@rpc("any_peer", "reliable")
+func request_loot(i: int) -> void:
+	if not Game.is_server() or loot_taken.has(i) or i < 0 or i >= settlement.loot_points.size():
+		return
+	var peer := _sender()
+	if not pinfo.has(peer) or not _in_reach(peer, settlement.loot_points[i].origin, 1.0):
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	var got := []
+	for k in LOOT:
+		inv.add(k, LOOT[k])
+		got.append("+%d %s" % [LOOT[k], ItemDB.item_name(k)])
+	_bcast("set_loot", [i])
+	_send_inv(inv_key(peer))
+	_toast_to(peer, ", ".join(got))
+	_gain_xp(peer, "foraging", 3.0)
+
+@rpc("any_peer", "reliable")
+func request_use(item: String) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	if not pinfo.has(peer) or not ItemDB.is_food(item):
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	if not inv.remove(item, 1):
+		return
+	var d: Dictionary = ItemDB.ITEMS[item]
+	if d.has("returns"):
+		inv.add(d.returns, 1)
+	_send_inv(inv_key(peer))
+	if peer == Game.my_id():
+		apply_consumable(d.food, d.water)
+	else:
+		apply_consumable.rpc_id(peer, d.food, d.water)
+
+@rpc("authority", "reliable")
+func apply_consumable(food: float, water: float) -> void:
+	if Game.local_player:
+		Game.local_player.eat(food, water)
+
+@rpc("any_peer", "reliable")
+func request_fill_skin() -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	var pn := player_node(peer)
+	if pn == null or not near_water(pn.global_position + Vector3(0, -1.0, 0)) and not _near_well(pn.global_position):
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	if inv.count("empty_skin") > 0:
+		inv.remove("empty_skin", 1)
+		inv.add("water_skin", 1)
+		_send_inv(inv_key(peer))
+		_toast_to(peer, "Su tulumu dolduruldu.")
+
+func _near_well(p: Vector3) -> bool:
+	for wp in settlement.water_points:
+		if Vector2(wp.x, wp.z).distance_to(Vector2(p.x, p.z)) < 4.0:
+			return true
+	return false
+
+## Moves one whole slot between the player's inventory and a storage.
+@rpc("any_peer", "reliable")
+func request_transfer(from_key: String, slot_i: int, to_key: String) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	var mine := inv_key(peer)
+	if not inventories.has(from_key) or not inventories.has(to_key):
+		return
+	if not ((from_key == mine and to_key.begins_with("s:")) or (to_key == mine and from_key.begins_with("s:"))):
+		return
+	var src: Inventory = inventories[from_key]
+	var dst: Inventory = inventories[to_key]
+	if slot_i < 0 or slot_i >= src.size or src.slots[slot_i].is_empty():
+		return
+	var s: Dictionary = src.slots[slot_i]
+	var left := dst.add(s.id, int(s.n))
+	if left == 0:
+		src.slots[slot_i] = {}
+	else:
+		s.n = left
+	_send_inv(from_key)
+	_send_inv(to_key)
+
+# ------------------------------------------------------------------ save / load (host)
+
+func _store_player(id: int) -> void:
+	var info: Dictionary = pinfo[id]
+	var pn := player_node(id)
+	if id == Game.my_id() and pn:
+		info.stats = pn.stats.duplicate()
+	saved_players[info.name] = {"background": info.background, "skills": info.skills,
+		"stats": info.stats, "pos": v2a(pn.global_position if pn else info.pos),
+		"spawn": v2a(info.spawn), "inv": inventories[inv_key(id)].to_array()}
+
+func make_save() -> Dictionary:
+	for id in pinfo:
+		_store_player(id)
+	var st := {}
+	for sid in structures:
+		var s: Dictionary = structures[sid]
+		st[str(sid)] = {"t": s.t, "p": v2a(s.p), "r": s.r, "state": s.state}
+	var storages := {}
+	for k in inventories:
+		if k.begins_with("s:"):
+			storages[k] = inventories[k].to_array()
+	var rs := {}
+	for id in res_hp:
+		rs[str(id)] = [res_hp[id], res_timer.get(id, 0.0)]
+	return {"seed": tg.seed, "time": time_of_day, "next_sid": next_sid, "structures": st,
+		"storages": storages, "resources": rs, "loot": loot_taken.keys(), "players": saved_players}
+
+func save_now() -> Error:
+	if not Game.is_server():
+		return ERR_UNAUTHORIZED
+	var err := SaveManager.save_world(slot, make_save())
+	Game.toast("Dünya kaydedildi." if err == OK else "Kayıt hatası: %d" % err)
+	return err
+
+func _load_save(d: Dictionary) -> void:
+	time_of_day = float(d.get("time", 8.5))
+	saved_players = d.get("players", {})
+	for k in d.get("storages", {}):
+		var inv := Inventory.new(STORAGE_INV)
+		inv.from_array(d.storages[k])
+		inventories[k] = inv
+	for id in d.get("resources", {}):
+		var e: Array = d.resources[id]
+		res_hp[int(id)] = int(e[0])
+		if int(e[0]) <= 0:
+			res_timer[int(id)] = float(e[1])
+	for i in d.get("loot", []):
+		set_loot(int(i))
+	for sid in d.get("structures", {}):
+		var s: Dictionary = d.structures[sid]
+		add_structure(int(sid), {"t": s.t, "p": a2v(s.p), "r": float(s.r), "state": s.state})
+	next_sid = int(d.get("next_sid", next_sid))

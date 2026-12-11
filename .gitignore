@@ -1,0 +1,5 @@
+.godot/
+build/
+*.import.tmp
+export_credentials.cfg
+*.keystore

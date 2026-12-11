@@ -1,0 +1,13 @@
+{
+ "boulder":           {"height": 2.4,  "tris": 5000,  "tex": 1024},
+ "rock_cluster":      {"height": 0.9,  "tris": 5000,  "tex": 1024},
+ "olive_tree":        {"height": 6.5,  "tris": 12000, "tex": 1024},
+ "cypress_tree":      {"height": 13.0, "tris": 9000,  "tex": 1024},
+ "well":              {"height": 2.4,  "tris": 8000,  "tex": 1024},
+ "campfire_cauldron": {"height": 1.4,  "tris": 6000,  "tex": 1024},
+ "crates_barrel":     {"height": 1.5,  "tris": 6000,  "tex": 1024},
+ "amphorae":          {"height": 1.0,  "tris": 5000,  "tex": 1024},
+ "bed_cot":           {"height": 0.6,  "tris": 4000,  "tex": 1024},
+ "mountain_peak":     {"height": 90.0, "tris": 16000, "tex": 2048},
+ "horse":             {"height": 1.65, "tris": 12000, "tex": 1024}
+}

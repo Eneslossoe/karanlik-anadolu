@@ -1,0 +1,69 @@
+[
+ {
+  "name": "mushroom",
+  "tris_before": 9503,
+  "tris_after": 4000,
+  "had_uv": true,
+  "dims_xyz_m": [
+   0.3,
+   0.41,
+   0.35
+  ],
+  "images": [
+   [
+    "Color_2ec961d5-e9a2-4213-964f-89d53eabc8c0",
+    1024,
+    1024
+   ],
+   [
+    "NormalGL_2ec961d5-e9a2-4213-964f-89d53eabc8c0",
+    1024,
+    1024
+   ],
+   [
+    "ORM_2ec961d5-e9a2-4213-964f-89d53eabc8c0",
+    1024,
+    1024
+   ]
+  ],
+  "bytes": 466856
+ },
+ {
+  "name": "ogre",
+  "tris_before": 1445916,
+  "tris_after": 17999,
+  "had_uv": true,
+  "dims_xyz_m": [
+   1.21,
+   2.57,
+   3.1
+  ],
+  "images": [
+   [
+    "tripo_rgb_e3aaa026-7697-4651-87fc-26b8ca583c4e",
+    2048,
+    2048
+   ]
+  ],
+  "bytes": 1089488
+ },
+ {
+  "name": "cyclops",
+  "tris_before": 9604,
+  "tris_after": 9604,
+  "had_uv": true,
+  "dims_xyz_m": [
+   1.86,
+   1.01,
+   2.7
+  ],
+  "images": [
+   [
+    "tripo_rgb_a2931749-3541-4e18-b874-cb1c188b41f9",
+    2048,
+    2048
+   ]
+  ],
+  "bytes": 986672
+ }
+]

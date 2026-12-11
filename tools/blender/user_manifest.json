@@ -1,0 +1,5 @@
+{
+ "mushroom": {"height": 0.35, "tris": 4000,  "tex": 1024},
+ "ogre":     {"height": 3.1,  "tris": 18000, "tex": 2048},
+ "cyclops":  {"height": 2.7,  "tris": 9604,  "tex": 2048}
+}
