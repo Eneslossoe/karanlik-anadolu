@@ -26,6 +26,9 @@ const ITEMS := {
 		"food": 6.0, "water": 0.0, "sick": 8.0},
 	"cooked_meat": {"name": "Pişmiş Et",    "stack": 20, "color": Color(0.55, 0.3, 0.15),
 		"food": 38.0, "water": 0.0},
+	"bow":        {"name": "Yay",           "stack": 1, "color": Color(0.55, 0.4, 0.25),
+		"ranged": 28.0, "range": 32.0, "ammo": "arrow"},
+	"arrow":      {"name": "Ok",            "stack": 40, "color": Color(0.6, 0.5, 0.4)},
 	"hide":       {"name": "Post",          "stack": 20, "color": Color(0.6, 0.5, 0.35)},
 	"wool":       {"name": "Yün",           "stack": 30, "color": Color(0.9, 0.88, 0.8)},
 }
@@ -37,6 +40,8 @@ const RECIPES := {
 	"empty_skin": {"cost": {"fiber": 6}, "out": 1, "skill": "crafting"},
 	"spear":      {"cost": {"wood": 4, "stone": 1, "fiber": 3}, "out": 1, "skill": "crafting"},
 	"knife":      {"cost": {"stone": 2, "fiber": 1}, "out": 1, "skill": "crafting"},
+	"bow":        {"cost": {"wood": 3, "fiber": 5, "hide": 1}, "out": 1, "skill": "crafting"},
+	"arrow":      {"cost": {"wood": 1, "stone": 1, "fiber": 1}, "out": 5, "skill": "crafting"},
 	"cooked_meat": {"cost": {"raw_meat": 1, "wood": 1}, "out": 1, "skill": "crafting", "needs": "fire"},
 }
 
@@ -58,6 +63,37 @@ func stack_size(id: String) -> int:
 
 func is_food(id: String) -> bool:
 	return ITEMS.get(id, {}).has("food")
+
+## Short description lines for the item detail card (translated).
+func describe(id: String) -> Array:
+	var d: Dictionary = ITEMS.get(id, {})
+	var out := []
+	if d.get("food", 0.0) > 0.0:
+		out.append(tr("Açlık +%d") % int(d.food))
+	if d.get("water", 0.0) > 0.0:
+		out.append(tr("Susuzluk +%d") % int(d.water))
+	if d.has("sick"):
+		out.append(tr("Mideyi bozar (-%d sağlık)") % int(d.sick))
+	match d.get("tool", ""):
+		"axe": out.append(tr("Ağaç keser (2 kat odun)"))
+		"pick": out.append(tr("Taş kırar (2 kat taş)"))
+	if d.has("weapon"):
+		out.append(tr("Hasar %d · Menzil %.1f m") % [int(d.weapon), float(d.reach)])
+	if d.has("ranged"):
+		out.append(tr("Hasar %d · Menzil %d m · Ok kullanır") % [int(d.ranged), int(d.range)])
+	if id == "empty_skin":
+		out.append(tr("Nehirde ya da kuyuda doldur."))
+	if id in ["hide", "wool"]:
+		out.append(tr("Üretim malzemesi."))
+	return out
+
+func is_equippable(id: String) -> bool:
+	var d: Dictionary = ITEMS.get(id, {})
+	return d.has("tool") or d.has("weapon") or d.has("ranged")
+
+func icon(id: String) -> Texture2D:
+	var p := "res://assets/ui/items/%s.png" % id
+	return load(p) if ResourceLoader.exists(p) else null
 
 func cost_text(cost: Dictionary) -> String:
 	var parts := []

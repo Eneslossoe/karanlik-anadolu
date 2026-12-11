@@ -45,13 +45,21 @@
 | F5 | Hızlı kayıt |
 | Esc | Menü (kayıt, oda kodu, ses/grafik, ana menü) |
 
-**Mobil:** sol yarıda kayan joystick, sağ yarıda sürükleyerek bakış. Butonlar: Zıpla, Etkileşim, Saldır, Koş, Eğil, Kamera, Döndür, Envanter, İnşa, Menü. Yerleri Ayarlar > Dokunmatik'ten sürüklenerek değiştirilebilir.
+| 1–6 | Hızlı çubuk: yiyeceği ye / suyu iç / aleti kuşan |
+
+**Mobil:** sol yarıda kayan joystick (ileri sonuna kadar itince otomatik koşu, ayarlardan kapatılabilir), sağ yarıda sürükleyerek bakış; aynı anda birden çok parmak desteklenir. Butonlar: Saldır, Zıpla, Etkileşim, Koş, Eğil, Kamera, İnşa, Envanter, Menü; inşa modunda Koş ve Saldır yerine Döndür ve İptal çıkar. Hızlı çubuk yuvalarına ve ekrandaki etkileşim balonuna dokunulabilir. Pencere açıkken dokunmatik butonlar gizlenir. Android geri tuşu açık pencereyi kapatır, oyunda menüyü açar. Buton yerleri Ayarlar > Dokunmatik > Düzeni düzenle'den sürüklenerek değiştirilir.
+
+## HUD ve hedefler
+Sol üstte sağlık, açlık, susuzluk ve dayanıklılık (20'nin altında yanıp söner); altında **HEDEF** kartı. Üstte pusula (yerleşim işaretli), sağ üstte saat. Hedefler sırayla: odun, taş, balta, kamp ateşi, su tulumu, mızrak, avlan, et pişir, barınak, yay + ok, depo. İlerleme dünya başına `user://goals.cfg` dosyasında tutulur. Envanterdeki **Hedefler** sekmesinde tüm liste görünür.
+
+## Bayılma
+Sağlık sıfıra inince "BAYILDIN" ekranı çıkar, oyuncu doğma noktasında 60 sağlıkla uyanır; envanter kaybolmaz.
 
 ## Avlanma
-Yaban koyunu, yaban domuzu, yaban sığırı ve yaban atı sürü hâlinde dolaşır. Yaklaşınca kaçarlar; yaban domuzu saldırır. Öldürülen hayvan **E** ile kesilir (çiğ et, post, yün). Çiğ et yenebilir ama mideyi bozar; yanan bir kamp ateşinin başında **Pişmiş Et** üretilir. Yeni tarifler: Mızrak, Çakmaktaşı Bıçak.
+Yaban koyunu, yaban domuzu, yaban sığırı ve yaban atı sürü hâlinde dolaşır. Yaklaşınca kaçarlar; yaban domuzu saldırır. Geceleri (20:30–05:30) **kurtlar** oyuncuya saldırır; eğilmek fark edilme mesafesini 18 m'den 8 m'ye indirir, yanan kamp ateşinin 7 m yakınına gelmezler. Gündüz insandan kaçarlar. **Yay** (3 odun, 5 lif, 1 post) ve **ok** (1 odun, 1 taş, 1 lif → 5 ok) ile uzaktan avlanılır: yay kuşanılıp Saldır'a basılır, nişangâhın gösterdiği yöne ok atılır. Öldürülen hayvan **E** ile kesilir (çiğ et, post, yün). Çiğ et yenebilir ama mideyi bozar; yanan bir kamp ateşinin başında **Pişmiş Et** üretilir. Yeni tarifler: Mızrak, Çakmaktaşı Bıçak.
 
 ## Grafik ayar profilleri
-`mobile_low`, `mobile_med`, `pc_med`, `pc_high`, `pc_ultra`. Bunlar render ölçeği, MSAA, gölge, SSAO, SSR, glow, hacimsel sis, SDFGI, görüş mesafesi ve çimen yoğunluğunu ayarlar. Android `mobile_med`, PC `pc_high` ile başlar. Ayar `user://settings.cfg` dosyasına kaydedilir.
+`mobile_low`, `mobile_med`, `mobile_high`, `pc_med`, `pc_high`, `pc_ultra`. Bunlar render ölçeği, MSAA, gölge, SSAO, SSR, glow, hacimsel sis, SDFGI, görüş mesafesi ve çimen yoğunluğunu ayarlar. Android `mobile_med`, PC `pc_high` ile başlar. Telefonda yalnızca mobil profiller listelenir; kayıtlı bir PC profili telefonda `mobile_med`'e döner. Ayar `user://settings.cfg` dosyasına kaydedilir.
 
 ## Otomatik testler
 ```

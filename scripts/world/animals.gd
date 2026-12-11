@@ -18,6 +18,10 @@ const TYPES := {
 	"horse":   {"name": "Yaban Atı", "model": "Horse", "hp": 70.0, "speed": 1.6, "run": 8.0,
 		"count": 4, "drops": {"raw_meat": 4, "hide": 2}, "tint": Color(0.55, 0.4, 0.26),
 		"biome": "meadow"},
+	# Night predator: hunts players in the dark, keeps away from campfires.
+	"wolf":    {"name": "Kurt", "model": "Wolf", "hp": 50.0, "speed": 1.5, "run": 6.4,
+		"count": 6, "drops": {"raw_meat": 2, "hide": 2}, "tint": Color(0.46, 0.45, 0.45), "scale": 1.0,
+		"biome": "forest", "aggressive": true, "bite": 11.0, "hunter": true, "msg": "Kurt saldırdı!"},
 }
 const RESPAWN := 240.0
 const SYNC_RATE := 0.2
@@ -91,12 +95,13 @@ func _make_node(id: int) -> void:
 		if not aps.is_empty():
 			body.set_meta("anim", aps[0])
 			for n in aps[0].get_animation_list():
-				if n in ["idle", "walk", "walkslow", "run", "jump"]:
+				if n in ["idle", "walk", "walkslow", "walking", "run", "jump"]:
 					aps[0].get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	var len := 1.2 if a.t == "mouflon" or a.t == "boar" else 2.0
-	var hgt := 0.9 if a.t == "mouflon" or a.t == "boar" else 1.5
+	var small: bool = a.t in ["mouflon", "boar", "wolf"]
+	var len := 1.3 if small else 2.0
+	var hgt := 0.9 if small else 1.5
 	box.size = Vector3(0.7 if len < 1.5 else 0.9, hgt, len)
 	cs.shape = box
 	cs.position.y = hgt * 0.5
@@ -112,10 +117,13 @@ func _set_anim(id: int, state: String) -> void:
 	if n == null or not n.has_meta("anim"):
 		return
 	var ap: AnimationPlayer = n.get_meta("anim")
-	var want: Array = {"idle": ["idle"], "walk": ["walkslow", "walk", "jump"], "flee": ["run", "jump"],
-		"charge": ["run", "jump"], "dead": ["death", "idle"]}.get(state, ["idle"])
+	var want: Array = {"idle": ["idle"], "walk": ["walkslow", "walk", "walking", "jump"],
+		"flee": ["run", "walking", "jump"], "charge": ["run", "walking", "jump"],
+		"dead": ["death", "idle"]}.get(state, ["idle"])
 	for c in want:
 		if ap.has_animation(c):
+			# Models without a run clip: play the walk cycle faster.
+			ap.speed_scale = 2.0 if c == "walking" and state in ["flee", "charge"] else 1.0
 			if ap.current_animation != c:
 				ap.play(c, 0.25)
 			if state == "dead" and c == "idle":
@@ -181,9 +189,13 @@ func _simulate(delta: float) -> void:
 					a.timer = 6.0
 				else:
 					a.goal = tp.global_position
-					if tp.global_position.distance_to(a.p) < 1.6 and a.cd <= 0.0:
+					if d.get("hunter", false) and world.near_lit_fire(tp.global_position, 7.0):
+						# Fire keeps wolves away.
+						a.state = "flee"
+						a.timer = 8.0
+					elif tp.global_position.distance_to(a.p) < 1.6 and a.cd <= 0.0:
 						a.cd = 1.6
-						world.damage_player(a.target, d.bite, "Yaban domuzu saldırdı!")
+						world.damage_player(a.target, d.bite, d.get("msg", "Yaban domuzu saldırdı!"))
 		if speed > 0.0:
 			var to: Vector3 = a.goal - a.p
 			to.y = 0
@@ -208,8 +220,15 @@ func _simulate(delta: float) -> void:
 		n.rotation.y = a.yaw
 		_set_anim(id, a.state)
 
+func is_night() -> bool:
+	return world.time_of_day < 5.5 or world.time_of_day > 20.5
+
 func _scare_check(id: int, a: Dictionary) -> void:
-	if TYPES[a.t].get("aggressive", false):
+	var d: Dictionary = TYPES[a.t]
+	if d.get("hunter", false):
+		_hunt_check(a)
+		return
+	if d.get("aggressive", false):
 		return
 	for pid in world.pinfo:
 		var pn := world.player_node(pid)
@@ -221,6 +240,26 @@ func _scare_check(id: int, a: Dictionary) -> void:
 			a.state = "flee"
 			a.target = pid
 			a.timer = 5.0
+			return
+
+## Wolves: hunt at night (unless the player is by a fire), shy by day.
+func _hunt_check(a: Dictionary) -> void:
+	var night := is_night()
+	for pid in world.pinfo:
+		var pn := world.player_node(pid)
+		if pn == null:
+			continue
+		var dist: float = pn.global_position.distance_to(a.p)
+		var sneaking: bool = pn.get("crouching") == true
+		if night and dist < (8.0 if sneaking else 18.0) and not world.near_lit_fire(pn.global_position, 7.0):
+			a.state = "charge"
+			a.target = pid
+			a.timer = 14.0
+			return
+		if not night and dist < 12.0:
+			a.state = "flee"
+			a.target = pid
+			a.timer = 6.0
 			return
 
 func _respawn(id: int) -> void:

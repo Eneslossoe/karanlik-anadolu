@@ -14,17 +14,25 @@ const BG := "res://assets/ui/menu_bg.jpg"
 var status: Label
 var _content: PanelContainer
 var _page := ""
-var _rebinding := ""
-var _rebind_btn: Button
 var _lan_box: VBoxContainer
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Parent is a plain Node, so size to the viewport explicitly.
 	_fit()
 	get_viewport().size_changed.connect(_fit)
 	theme = UiTheme.get_theme()
 	_build()
+
+func _notification(what: int) -> void:
+	# Android back: close the open page; on the start page, quit.
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree():
+		if _content and _content.visible:
+			_page = ""
+			_content.visible = false
+			Net.stop_scan()
+		else:
+			get_tree().quit()
 
 func _fit() -> void:
 	position = Vector2.ZERO
@@ -35,12 +43,12 @@ func _build() -> void:
 		c.queue_free()
 	var bg := ColorRect.new()
 	bg.color = Color(0.07, 0.055, 0.04)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	if ResourceLoader.exists(BG):
 		var img := TextureRect.new()
 		img.texture = load(BG)
-		img.set_anchors_preset(Control.PRESET_FULL_RECT)
+		img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		add_child(img)
@@ -53,12 +61,12 @@ func _build() -> void:
 	gt.gradient = g
 	gt.fill_to = Vector2(1, 0)
 	shade.texture = gt
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shade.stretch_mode = TextureRect.STRETCH_SCALE
 	add_child(shade)
 	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 36)
 	add_child(margin)
@@ -77,12 +85,12 @@ func _build() -> void:
 	sp.custom_minimum_size.y = 18
 	left.add_child(sp)
 	var infos := SaveManager.list_infos()
-	_menu_button(left, "Yeni Oyun", func(): _show("new"))
-	var cont := _menu_button(left, "Oyuna Devam Et", func(): _show("continue"))
+	_menu_button(left, "Yeni Oyun", func(): _show("new"), "right")
+	var cont := _menu_button(left, "Oyuna Devam Et", func(): _show("continue"), "save")
 	cont.disabled = infos.is_empty()
-	_menu_button(left, "Çok Oyunculu", func(): _show("multi"))
-	_menu_button(left, "Ayarlar", func(): _show("settings"))
-	_menu_button(left, "Çıkış", func(): get_tree().quit())
+	_menu_button(left, "Çok Oyunculu", func(): _show("multi"), "multiplayer")
+	_menu_button(left, "Ayarlar", func(): _show("settings"), "cog")
+	_menu_button(left, "Çıkış", func(): get_tree().quit(), "exitLeft")
 	status = Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_color_override("font_color", Color(1.0, 0.75, 0.45))
@@ -97,9 +105,14 @@ func _build() -> void:
 	if _page != "":
 		_show(_page)
 
-func _menu_button(parent: Control, text: String, cb: Callable) -> Button:
+func _menu_button(parent: Control, text: String, cb: Callable, icon_name := "") -> Button:
 	var b := Button.new()
 	b.text = text
+	if icon_name != "":
+		b.icon = UiTheme.icon(icon_name)
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 28)
+		b.add_theme_constant_override("h_separation", 14)
 	b.custom_minimum_size.y = 64 if Settings.use_touch_ui() else 52
 	b.add_theme_font_size_override("font_size", UiTheme.font_size() + 4)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -138,6 +151,7 @@ func _page_new(v: VBoxContainer) -> void:
 	_character_box(v)
 	var go := Button.new()
 	go.text = "Başla"
+	UiTheme.primary(go)
 	go.custom_minimum_size.y = 56
 	go.pressed.connect(func():
 		new_game.emit(SaveManager.free_slot(name_e.text)))
@@ -199,6 +213,7 @@ func _page_multi(v: VBoxContainer) -> void:
 	h.add_child(code)
 	var jb := Button.new()
 	jb.text = "Katıl"
+	UiTheme.primary(jb)
 	jb.pressed.connect(func(): join_game.emit(code.text.strip_edges()))
 	h.add_child(jb)
 	v.add_child(h)
@@ -233,6 +248,7 @@ func _page_multi(v: VBoxContainer) -> void:
 	v.add_child(world)
 	var hb := Button.new()
 	hb.text = "Oyunu Kur ve Kodu Al"
+	UiTheme.primary(hb)
 	hb.custom_minimum_size.y = 56
 	hb.pressed.connect(func():
 		var slot: String = SaveManager.free_slot(tr("Anadolu")) if world.selected == 0 \
@@ -298,114 +314,11 @@ func _character_box(v: VBoxContainer) -> void:
 
 func _page_settings(v: VBoxContainer) -> void:
 	v.add_child(UiTheme.title("Ayarlar"))
-	var tabs := TabContainer.new()
-	tabs.custom_minimum_size.y = 520
-	v.add_child(tabs)
-	# General
-	var gen := _tab(tabs, "Genel")
-	var lang := OptionButton.new()
-	var lk := Settings.LANGUAGES.keys()
-	for i in lk.size():
-		lang.add_item(Settings.LANGUAGES[lk[i]])
-		if lk[i] == Settings.language:
-			lang.select(i)
-	lang.item_selected.connect(func(i):
-		Settings.set_language(lk[i])
-		Settings.save_settings()
-		_build())
-	_row(gen, "Dil / Language", lang)
-	var gfx := OptionButton.new()
-	var pk := Settings.PRESETS.keys()
-	for i in pk.size():
-		gfx.add_item(tr(Settings.PRESETS[pk[i]].label))
-		if pk[i] == Settings.preset:
-			gfx.select(i)
-	gfx.item_selected.connect(func(i): Settings.set_preset(pk[i]))
-	_row(gen, "Grafik kalitesi", gfx)
-	# Audio
-	var au := _tab(tabs, "Ses")
-	_slider(au, "Genel ses", Settings.vol_master, func(x): Settings.vol_master = x)
-	_slider(au, "Müzik", Settings.vol_music, func(x): Settings.vol_music = x)
-	_slider(au, "Efektler", Settings.vol_sfx, func(x): Settings.vol_sfx = x)
-	# Controls
-	var ct := _tab(tabs, "Kontroller")
-	_slider(ct, "Fare hassasiyeti", Settings.mouse_sensitivity / 0.005, func(x):
-		Settings.mouse_sensitivity = maxf(0.0003, x * 0.005))
-	var inv := CheckButton.new()
-	inv.text = "Dikey ekseni ters çevir"
-	inv.button_pressed = Settings.invert_y
-	inv.toggled.connect(func(on):
-		Settings.invert_y = on
-		Settings.save_settings())
-	ct.add_child(inv)
-	ct.add_child(UiTheme.dim("Bir tuşu değiştirmek için düğmesine bas, sonra yeni tuşa bas (Esc: iptal)."))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	for act in Settings.ACTION_LABELS:
-		var l := Label.new()
-		l.text = Settings.ACTION_LABELS[act]
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(l)
-		var b := Button.new()
-		b.text = Settings.key_text(act)
-		b.custom_minimum_size.x = 200
-		b.pressed.connect(func():
-			_rebinding = act
-			_rebind_btn = b
-			b.text = tr("Bir tuşa bas..."))
-		grid.add_child(b)
-	ct.add_child(grid)
-	var rk := Button.new()
-	rk.text = "Varsayılan tuşlar"
-	rk.pressed.connect(func():
-		Settings.reset_keys()
-		_show("settings"))
-	ct.add_child(rk)
-	# Touch
-	var tc := _tab(tabs, "Dokunmatik")
-	var en := CheckButton.new()
-	en.text = "Dokunmatik kontrolleri göster"
-	en.button_pressed = Settings.use_touch_ui()
-	en.disabled = Settings.is_mobile()
-	en.toggled.connect(func(on):
-		Settings.force_touch_ui = on
-		Settings.save_settings())
-	tc.add_child(en)
-	_slider(tc, "Bakış hassasiyeti", Settings.touch_sensitivity / 0.012, func(x):
-		Settings.touch_sensitivity = maxf(0.001, x * 0.012))
-	_slider(tc, "Buton boyutu", (Settings.touch_scale - 0.6) / 1.0, func(x):
-		Settings.touch_scale = 0.6 + x * 1.0)
-	_slider(tc, "Buton saydamlığı", Settings.touch_opacity, func(x):
-		Settings.touch_opacity = clampf(x, 0.2, 1.0))
-	var ed := Button.new()
-	ed.text = "Buton yerleşimini düzenle"
-	ed.pressed.connect(open_touch_editor)
-	tc.add_child(ed)
-
-func _tab(tabs: TabContainer, title: String) -> VBoxContainer:
-	var m := MarginContainer.new()
-	m.name = title
-	for side in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + side, 12)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	m.add_child(v)
-	tabs.add_child(m)
-	tabs.set_tab_title(tabs.get_tab_count() - 1, tr(title))
-	return v
-
-func _slider(parent: Control, label: String, value: float, cb: Callable) -> void:
-	var s := HSlider.new()
-	s.min_value = 0.0
-	s.max_value = 1.0
-	s.step = 0.01
-	s.value = clampf(value, 0.0, 1.0)
-	s.custom_minimum_size.x = 260
-	s.value_changed.connect(func(x):
-		cb.call(x)
-		Settings.apply_audio()
-		Settings.save_settings())
-	_row(parent, label, s)
+	var sp := SettingsPanel.new()
+	sp.custom_minimum_size.y = 560
+	sp.language_changed.connect(_build)
+	sp.edit_touch_requested.connect(func(): TouchControls.open_editor(self))
+	v.add_child(sp)
 
 func _line(parent: Control, label: String, value: String) -> LineEdit:
 	var e := LineEdit.new()
@@ -422,42 +335,3 @@ func _row(parent: Control, label: String, ctl: Control) -> void:
 	ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(ctl)
 	parent.add_child(h)
-
-func _input(event: InputEvent) -> void:
-	if _rebinding == "" or not (event is InputEventKey) or not event.pressed:
-		return
-	get_viewport().set_input_as_handled()
-	if event.physical_keycode != KEY_ESCAPE:
-		Settings.rebind(_rebinding, event.physical_keycode)
-	_rebinding = ""
-	_show("settings")
-
-## Full-screen editor for the touch buttons (works with mouse too).
-func open_touch_editor() -> void:
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.04, 0.03, 0.85)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(dim)
-	var tcs: Control = preload("res://scripts/ui/touch_controls.gd").new()
-	layer.add_child(tcs)
-	tcs.set_edit_mode(true)
-	var bar := HBoxContainer.new()
-	bar.set_anchors_preset(Control.PRESET_CENTER)
-	bar.add_theme_constant_override("separation", 10)
-	layer.add_child(bar)
-	var info := Label.new()
-	info.text = "Butonları sürükleyerek yerleştir."
-	bar.add_child(info)
-	for pair in [["Kaydet", func():
-			tcs.save_layout()
-			layer.queue_free()],
-		["Varsayılan", func(): tcs.reset_layout()],
-		["İptal", func(): layer.queue_free()]]:
-		var b := Button.new()
-		b.text = pair[0]
-		b.pressed.connect(pair[1])
-		bar.add_child(b)
-	bar.position = Vector2(size.x * 0.5 - 330, size.y * 0.42)

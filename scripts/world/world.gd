@@ -570,10 +570,8 @@ func _gain_to(peer: int, items: Dictionary) -> void:
 
 @rpc("authority", "reliable")
 func toast_gain(items: Dictionary) -> void:
-	var parts := []
 	for k in items:
-		parts.append("+%d %s" % [items[k], ItemDB.item_name(k)])
-	Game.toast(", ".join(parts))
+		Game.item_gained.emit(k, int(items[k]))
 
 func _toast_to(peer: int, text: String, args := []) -> void:
 	if peer == Game.my_id():
@@ -1012,7 +1010,7 @@ func request_craft(recipe: String) -> void:
 	var pn := player_node(peer)
 	if pn:
 		_bcast("play_sfx_at", ["craft", pn.global_position + Vector3(0, 1, 0)])
-	_toast_to(peer, "Üretildi: %s", [ItemDB.ITEMS[recipe].name])
+	_gain_to(peer, {recipe: rc.out})
 	_gain_xp(peer, rc.skill, 6.0)
 
 @rpc("any_peer", "reliable")
@@ -1232,6 +1230,66 @@ func request_transfer(from_key: String, slot_i: int, to_key: String) -> void:
 		s.n = left
 	_send_inv(from_key)
 	_send_inv(to_key)
+
+## Reorder the player's own inventory (hotbar = first 6 slots).
+@rpc("any_peer", "reliable")
+func request_swap(a: int, b: int) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	if not pinfo.has(peer):
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	if a < 0 or b < 0 or a >= inv.size or b >= inv.size or a == b:
+		return
+	var t = inv.slots[a]
+	inv.slots[a] = inv.slots[b]
+	inv.slots[b] = t
+	_send_inv(inv_key(peer))
+
+## Bow shot: consumes an arrow, hits the first animal near the line of fire.
+@rpc("any_peer", "reliable")
+func request_shoot(origin: Vector3, dir: Vector3) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	var pn := player_node(peer)
+	if pn == null or origin.distance_to(pn.global_position) > 3.0:
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	var bow: Dictionary = ItemDB.ITEMS.bow
+	if inv.count("bow") == 0:
+		return
+	if inv.count("arrow") == 0:
+		_toast_to(peer, "Okun kalmadı.")
+		return
+	inv.remove("arrow", 1)
+	_send_inv(inv_key(peer))
+	dir = dir.normalized()
+	var dmg := float(bow.ranged) * (1.0 + 0.08 * Skills.level(pinfo[peer].skills, "hunting"))
+	var reach := float(bow.range)
+	# Stop at terrain / obstacles.
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * reach)
+	q.exclude = [pn.get_rid()] if pn is CollisionObject3D else []
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		reach = origin.distance_to(hit.position)
+	_bcast("play_sfx_at", ["swing", origin])
+	_bcast("arrow_fx", [origin, dir, reach])
+	if animals.hit(peer, origin, dir, reach, dmg):
+		_gain_xp(peer, "hunting", 3.0)
+
+@rpc("authority", "reliable")
+func arrow_fx(origin: Vector3, dir: Vector3, dist: float) -> void:
+	var a := load("res://assets/models/quaternius/weapons/Arrow.glb").instantiate() as Node3D
+	add_child(a)
+	a.global_position = origin
+	# Model's long axis is +Y: point it along dir.
+	a.global_basis = Basis(Quaternion(Vector3.UP, dir))
+	var tw := a.create_tween()
+	tw.tween_property(a, "global_position", origin + dir * dist, maxf(0.08, dist / 45.0))
+	tw.tween_interval(2.0)
+	tw.tween_callback(a.queue_free)
 
 # ------------------------------------------------------------------ save / load (host)
 

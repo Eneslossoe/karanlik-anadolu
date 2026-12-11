@@ -16,6 +16,7 @@ var display_name := ""
 var background := "gatherer"
 var look := "m"
 var held := ""          ## item id shown in the right hand
+var equip_pref := ""    ## item chosen from the hotbar ("" = automatic)
 var crouching := false
 var is_local := false
 
@@ -119,6 +120,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		add_look(event.relative * Settings.mouse_sensitivity)
 	if Game.ui_blocking:
+		return
+	# Touch screens also emit emulated mouse clicks: the touch layer handles taps.
+	if event is InputEventMouseButton and Settings.use_touch_ui():
 		return
 	if event.is_action_pressed("toggle_camera"):
 		_set_view(not tpp)
@@ -228,10 +232,10 @@ func damage(amount: float, msg: String) -> void:
 		visual.play_oneshot("hit")
 		Sfx.play("hurt")
 	if stats.health <= 0.0:
-		_respawn()
+		_respawn(msg)
 
-func _respawn() -> void:
-	Game.toast("Bayıldın... Doğma noktasında uyandın.")
+func _respawn(cause := "") -> void:
+	Game.player_down.emit(cause)
 	global_position = spawn_point + Vector3(0, 0.5, 0)
 	velocity = Vector3.ZERO
 	visual.play_oneshot("getup")
@@ -288,19 +292,40 @@ func _update_held() -> void:
 		var tool := ""
 		if _look_target is Interactable and _look_target.kind == "resource":
 			tool = Game.world.RES_TYPES[Game.world.resources[_look_target.ref].t].get("tool", "")
+		if equip_pref != "" and inv.count(equip_pref) == 0:
+			equip_pref = ""
 		for id in HELD_IDS:
 			if inv.count(id) > 0 and (tool == "" or ItemDB.ITEMS[id].get("tool", "") == tool):
 				want = id
 				if tool != "" or id in ["spear", "knife"]:
 					break
+		# The hotbar choice wins unless a resource needs a different tool.
+		if equip_pref != "" and (tool == "" or ItemDB.ITEMS[equip_pref].get("tool", "") == tool \
+				or not ItemDB.ITEMS.get(want, {}).has("tool")):
+			want = equip_pref
 	held = want
 	visual.hold(held)
 
+func equip(id: String) -> void:
+	equip_pref = id
+	_update_held()
+
 ## Swing at whatever is in front of you (animals). Resources use interact().
+## With a bow: shoot an arrow towards the crosshair.
 func attack() -> void:
 	if build_type != "" or _action_t > 0.0:
 		return
 	play_action()
+	if held == "bow" and Game.world:
+		var origin := global_position + Vector3(0, 1.5, 0)
+		var aim := cam.global_position - cam.global_basis.z * 120.0
+		var q := PhysicsRayQueryParameters3D.create(cam.global_position, aim)
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			aim = hit.position
+		Game.world._to_server("request_shoot", [origin, (aim - origin).normalized()])
+		return
 	if Game.world:
 		Game.world._to_server("request_attack", [global_position + Vector3(0, 1.0, 0), -global_basis.z, held])
 

@@ -2,6 +2,8 @@ extends Node
 ## Session-wide state and helpers. Holds references to the running world.
 
 signal notify(text: String)
+signal player_down(cause: String)   ## local player passed out (HUD shows a screen)
+signal item_gained(id: String, n: int)   ## local player picked up / crafted items
 
 var world: Node = null          ## World node while in-game
 var local_player: Node = null   ## Player controlled on this machine

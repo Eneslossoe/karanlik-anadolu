@@ -2,8 +2,8 @@
 
 Prototipte **olmayanlar** ya da yarım kalanlar:
 
-- **Düşmanlar:** ogre ve tepegöz rig'siz, sabit modeller (nirengi noktası). Saldıran tek canlı yaban domuzu.
-- **Yay çalışmıyor:** model elde görünüyor ama ok atma yok; yay tarifi yok.
+- **Düşmanlar:** ogre ve tepegöz rig'siz, sabit modeller (nirengi noktası). Saldıran canlılar yaban domuzu ve geceleri kurt.
+- **Yay:** ok anında isabet eder (balistik yok), oklar yerden geri toplanmaz.
 - **Hayvanlar:** koyun ve domuz modellerinde yürüme animasyonu yok (kayarak hareket ediyorlar). Evcilleştirme, binme, balıkçılık, tarım yok.
 - **Oyuncu dövüşü:** blok/kaçınma tuşa bağlı değil. Oyuncular birbirine hasar vermiyor.
 - **Beceriler:** toplama/avlanma verimi ve hasarı etkiliyor; başka etkisi yok.
@@ -14,4 +14,4 @@ Prototipte **olmayanlar** ya da yarım kalanlar:
 - **Kuyu:** Meshy modeli; Quaternius stiline tam uymuyor. **Kamp ateşi** kütük ve alevleri yer tutucu.
 - **Derleme boyutu büyük:** kullanılmayan Quaternius modelleri de pakete giriyor. Export filtresiyle küçültülmeli.
 - **Gerçek cihaz testi yapılmadı:** Android performansı ve dokunmatik his ölçülmedi. Windows sürümü Windows'ta çalıştırılmadı.
-- Uygulama ikonu yok (varsayılan Godot ikonu).
+- **Ses:** kurt için ayrı ses yok.

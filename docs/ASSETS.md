@@ -12,7 +12,11 @@
 | `assets/models/quaternius/animals/` | Quaternius – LowPoly Animated Animals (FBX → GLB, `tools/blender/convert_quaternius_fbx.py`) | CC0 1.0 | Yaban koyunu (Sheep), yaban domuzu (Pig), yaban sığırı (Cow), yaban atı (Horse) |
 | `assets/models/quaternius/weapons/` | Quaternius – LowPoly Medieval Weapons (FBX → GLB) | CC0 1.0 | Elde tutulan aletler: balta, kazma (çekiç), mızrak, bıçak, yay |
 | `assets/audio/` | opengameart.org, ayrıntılı liste `assets/audio/CREDITS.md` (Kenney, qubodup, RandomMind, Thimras …) | CC0 1.0 | Arayüz, adım, toplama, dövüş sesleri; ateş/nehir/kuş/rüzgâr ortam sesleri; 5 müzik |
-| `assets/ui/menu_bg.jpg` | Oyunun kendi ekran görüntüsü | Proje | Ana menü arka planı |
+| `assets/ui/menu_bg.jpg` | Oyunun kendi ekran görüntüsü | Proje | Ana menü ve yükleme ekranı arka planı |
+| `assets/ui/icons/` | Kenney – Mobile Controls ve Game Icons (opengameart.org kopyaları) | CC0 1.0 (`LICENSE_Kenney*.txt`) | Dokunmatik butonlar, menü ve HUD ikonları |
+| `assets/ui/items/` | Oyunun kendi modellerinden `--icons` moduyla render edildi (`scripts/ui/icon_renderer.gd`) | Proje (kaynak modeller CC0 / kullanıcıya ait) | Envanter, hızlı çubuk, üretim ve bildirim ikonları |
+| `icon.png`, `assets/ui/icon_*.png`, `assets/ui/splash.png` | Eşya ikonları ve menü arka planından birleştirildi | Proje | Uygulama ikonu (Android adaptif ikon dahil) ve açılış ekranı |
+| `assets/models/quaternius/animals/Wolf.glb` | Quaternius – Animal Pack Vol.2 (opengameart.org, FBX → GLB) | CC0 1.0 | Kurt (idle, walking) |
 
 ## Değiştirilen dosyalar
 - `nature/Leaves_TwistedTree_Olive.png`: Quaternius'un kırmızı `Leaves_TwistedTree_C` dokusunun zeytin yeşiline boyanmış hâli. `TwistedTree_*.gltf` ve `Bush_Common.gltf` bu dokuyu kullanacak şekilde düzenlendi (CC0 olduğu için serbest).
@@ -26,4 +30,5 @@
 ## Alınamayanlar
 - Quaternius **Ancient Ruins** ve **Survival** paketleri: yalnızca Google Drive'da bulunuyor, indirme kotası doldu (0/55 dosya). Daha sonra yeniden denenebilir.
 - **Kenney.nl:** sunucu otomatik indirmeyi reddetti (403). Kenney'nin ses paketleri bunun yerine opengameart.org'daki CC0 kopyalarından alındı.
+- Kurt modelinde koşu animasyonu yok; koşarken yürüme klibi 2 kat hızla oynatılıyor.
 - Koyun ve domuz modellerinde yalnızca `idle` ve `jump` animasyonu var. Yürürken/kaçarken kayarak hareket ediyorlar.

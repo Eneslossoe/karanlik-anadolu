@@ -41,6 +41,14 @@ func _ready() -> void:
 	elif a.has("--mp-client"):
 		_test = "mp-client"
 		_run_mp_client()
+	elif a.has("--ui-shots"):
+		_test = "ui-shots"
+		_run_ui_shots(Game.arg_value("--ui-shots", "user://shots"))
+	elif a.has("--icons"):
+		var r := preload("res://scripts/ui/icon_renderer.gd").new()
+		add_child(r)
+		await r.render_all(Game.arg_value("--icons", "res://assets/ui/items"))
+		get_tree().quit()
 	else:
 		_build_menu()
 		if a.has("--host"):
@@ -104,6 +112,13 @@ func _on_joined(welcome: Dictionary) -> void:
 
 func _enter_world(cfg: Dictionary) -> void:
 	Net.stop_scan()
+	var loading: CanvasLayer = null
+	if _test == "":
+		# Building the world blocks for a few seconds: show a loading screen first.
+		loading = _loading_screen()
+		add_child(loading)
+		await get_tree().process_frame
+		await get_tree().process_frame
 	if menu:
 		menu.queue_free()
 		menu = null
@@ -111,6 +126,63 @@ func _enter_world(cfg: Dictionary) -> void:
 	world = World.new()
 	world.setup(cfg)
 	add_child(world)
+	if loading:
+		await get_tree().process_frame
+		await get_tree().create_timer(0.4).timeout
+		var tw := loading.create_tween()
+		tw.tween_property(loading.get_child(0), "modulate:a", 0.0, 0.5)
+		tw.tween_callback(loading.queue_free)
+
+const TIPS := [
+	"Geceleri kurtlar avlanır. Yanan bir kamp ateşinin yanında güvendesin.",
+	"Taş balta ağaçlardan iki kat odun almanı sağlar.",
+	"Eğilerek (C) hayvanlara daha çok yaklaşabilirsin.",
+	"Çiğ et mideni bozar: kamp ateşinin başında pişir.",
+	"Barınak kurup etkileşime geçerek doğma noktanı belirle.",
+	"Su tulumunu nehirde ya da kuyuda doldurabilirsin.",
+	"İlk 6 envanter yuvası kısayol çubuğudur: eşyaları Taşı ile yerleştir.",
+	"Aynı Wi-Fi'daki arkadaşların oda koduyla oyununa katılabilir.",
+]
+
+func _loading_screen() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.theme = UiTheme.get_theme()
+	layer.add_child(root)
+	var bg := ColorRect.new()
+	bg.color = Color(0.05, 0.04, 0.03)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
+	if ResourceLoader.exists(MainMenu.BG):
+		var img := TextureRect.new()
+		img.texture = load(MainMenu.BG)
+		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		img.modulate = Color(0.45, 0.42, 0.38)
+		root.add_child(img)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	v.offset_bottom = -70
+	v.add_theme_constant_override("separation", 14)
+	root.add_child(v)
+	var t := UiTheme.title("KARANLIK ANADOLU", 54)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var l := Label.new()
+	l.text = "Dünya hazırlanıyor..."
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	var tip := UiTheme.dim(tr("İpucu: ") + tr(TIPS[randi() % TIPS.size()]))
+	tip.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.custom_minimum_size.x = 900
+	v.add_child(tip)
+	return layer
 
 func return_to_menu() -> void:
 	if world and is_instance_valid(world):
@@ -346,6 +418,68 @@ func _run_mp_client() -> void:
 	_finish("MP_CLIENT")
 
 ## Renders a few reference screenshots (needs a GPU or software Vulkan).
+## In-game UI screenshots (HUD and every window). --touch forces the phone UI.
+func _run_ui_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	Settings.player_name = "Kamera"
+	Settings.show_fps = true
+	Settings.force_touch_ui = Game.user_args().has("--touch")
+	Settings.set_language("en" if Game.user_args().has("--en") else "tr")
+	_start_host("uishots_tmp", 4242)
+	await _wait(1.0)
+	var me: Player = Game.local_player
+	var inv := world.my_inventory()
+	var give := {"stone_axe": 1, "spear": 1, "berries": 6, "wood": 12, "stone": 7, "fiber": 9, "raw_meat": 2,
+			"water_skin": 1, "bow": 1, "arrow": 14, "hide": 2}
+	for k in give:
+		inv.add(k, give[k])
+	world.inventory_changed.emit(world.inv_key(1))
+	var p := Vector3(-40, 0, 62)
+	p.y = world.tg.height_at(p.x, p.z) + 0.5
+	me.global_position = p
+	me._yaw = 2.6
+	me._pitch = -0.2
+	me._set_view(true)
+	world.time_of_day = 9.5
+	world.chunks.force_load_around(p)
+	me.stats.health = 64.0
+	me.stats.hunger = 41.0
+	for it in [["wood", 3], ["berries", 2]]:
+		Game.item_gained.emit(it[0], it[1])
+	Game.toast("Su içtin.")
+	await _wait(2.5)
+	await _ui_shot(dir, "hud")
+	var hud = world.hud
+	hud.toggle_inventory()
+	hud.selected = 0
+	hud._refresh_all()
+	await _ui_shot(dir, "inventory")
+	hud.inv_tabs.current_tab = 1
+	await _ui_shot(dir, "crafting")
+	hud.inv_tabs.current_tab = 3
+	await _ui_shot(dir, "goals")
+	hud.close_panels()
+	hud.toggle_build()
+	await _ui_shot(dir, "build")
+	hud.open_pause()
+	await _ui_shot(dir, "pause")
+	hud._open(hud.settings_win)
+	await _ui_shot(dir, "settings")
+	hud.close_panels()
+	world.time_of_day = 22.0
+	await _wait(1.0)
+	await _ui_shot(dir, "night")
+	Game.player_down.emit("Kurt saldırdı!")
+	await _wait(0.2)
+	await _ui_shot(dir, "death")
+	_finish("UI_SHOTS")
+
+func _ui_shot(dir: String, name: String) -> void:
+	await _wait(0.6)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, name])
+	print("[SHOT] ", name)
+
 func _run_shots(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	Settings.player_name = "Kamera"
@@ -418,6 +552,7 @@ func _run_shots(dir: String) -> void:
 ## Main menu pages, for checking layout and translations.
 func _run_menu_shots(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
+	Settings.force_touch_ui = Game.user_args().has("--touch")
 	_build_menu()
 	for lang in ["tr", "en"]:
 		Settings.set_language(lang)

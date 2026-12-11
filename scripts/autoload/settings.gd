@@ -13,6 +13,9 @@ const PRESETS := {
 	"mobile_med":  {"label": "Mobil - Orta", "render_scale": 0.75, "msaa": 0, "shadow": 2048,
 		"shadow_dist": 60.0, "ssao": false, "ssr": false, "glow": true, "vol_fog": false,
 		"sdfgi": false, "view_dist": 220.0, "grass": 0.5, "fsr": false},
+	"mobile_high": {"label": "Mobil - Yüksek", "render_scale": 0.9, "msaa": 1, "shadow": 2048,
+		"shadow_dist": 80.0, "ssao": false, "ssr": false, "glow": true, "vol_fog": false,
+		"sdfgi": false, "view_dist": 280.0, "grass": 0.7, "fsr": false},
 	"pc_med":      {"label": "PC - Orta", "render_scale": 1.0, "msaa": 1, "shadow": 2048,
 		"shadow_dist": 90.0, "ssao": true, "ssr": false, "glow": true, "vol_fog": false,
 		"sdfgi": false, "view_dist": 320.0, "grass": 0.75, "fsr": false},
@@ -59,10 +62,13 @@ var force_touch_ui := false
 var player_name := ""
 var background := "gatherer"
 var last_ip := "127.0.0.1"
+var show_fps := false
+var auto_sprint := true
+const TOUCH_LAYOUT_VERSION := 2
 
 func _ready() -> void:
 	load_settings()
-	if preset == "" or not PRESETS.has(preset):
+	if preset == "" or not PRESETS.has(preset) or (is_mobile() and not preset.begins_with("mobile")):
 		preset = "mobile_med" if is_mobile() else "pc_high"
 	if language == "" or not LANGUAGES.has(language):
 		language = "tr" if OS.get_locale_language() == "tr" else "en"
@@ -192,6 +198,9 @@ func save_settings() -> void:
 	cf.set_value("touch", "layout", touch_layout)
 	cf.set_value("touch", "scale", touch_scale)
 	cf.set_value("touch", "opacity", touch_opacity)
+	cf.set_value("touch", "layout_version", TOUCH_LAYOUT_VERSION)
+	cf.set_value("touch", "auto_sprint", auto_sprint)
+	cf.set_value("general", "show_fps", show_fps)
 	cf.save(PATH)
 
 func load_settings() -> void:
@@ -216,3 +225,8 @@ func load_settings() -> void:
 	touch_layout = cf.get_value("touch", "layout", {})
 	touch_scale = cf.get_value("touch", "scale", 1.0)
 	touch_opacity = cf.get_value("touch", "opacity", 0.8)
+	auto_sprint = cf.get_value("touch", "auto_sprint", true)
+	show_fps = cf.get_value("general", "show_fps", false)
+	# Button set changed in v0.3: drop layouts saved for the old buttons.
+	if int(cf.get_value("touch", "layout_version", 1)) != TOUCH_LAYOUT_VERSION:
+		touch_layout = {}
