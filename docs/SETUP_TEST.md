@@ -1,16 +1,16 @@
 # Kurulum, kontroller ve test
 
 ## Gereksinimler
-- Godot **4.4.1** (standart sürüm, .NET gerekmez). Projeyi `project.godot` ile açın; ilk açılışta içe aktarma birkaç dakika sürer.
-- Fizik motoru: Jolt (Godot 4.4'te dahili).
+- Godot **4.5.1** (standart sürüm, .NET gerekmez). Projeyi `project.godot` ile açın; ilk açılışta içe aktarma birkaç dakika sürer.
+- Fizik motoru: Jolt (Godot 4.5 içinde dahili).
 
 ## Hazır derlemeler (`build/`, git'e eklenmez)
 - `build/windows/KaranlikAnadolu.exe`: Windows x86_64, PCK gömülü, tek dosya.
 - `build/android/KaranlikAnadolu.apk`: arm64-v8a, minSdk 24, hedef SDK 35, Gradle derlemesi, paket `com.karanlikanadolu.game`, **test anahtarıyla imzalı** (Android debug sertifikası). Mağaza için kendi anahtarınızla yeniden dışa aktarın.
 
 ## Kendiniz derlemek için
-1. Godot'da Editor → Manage Export Templates → 4.4.1 şablonlarını indirin.
-2. Android için Editor Settings → Export → Android: SDK yolu (platform-tools, build-tools 35, platforms;android-35) ve JDK 17+ yolu. Project → Install Android Build Template (ya da `android_source.zip`'i `android/build/` içine açın; bu klasör git'e eklenmez).
+1. Godot'da Editor → Manage Export Templates → 4.5.1 şablonlarını indirin.
+2. Android için Editor Settings → Export → Android: SDK yolu (platform-tools, build-tools 35, platforms;android-35) ve JDK 17 yolu. Project → Install Android Build Template (ya da `android_source.zip`'i `android/build/` içine açın; bu klasör git'e eklenmez).
 3. Release anahtarı ortam değişkenleriyle verilebilir:
    `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `GODOT_ANDROID_KEYSTORE_RELEASE_USER`, `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`.
 4. Komut satırından:

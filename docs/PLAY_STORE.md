@@ -23,7 +23,7 @@ keytool -genkeypair -v -keystore karanlik-upload.keystore -alias upload \
 Dosyayı ve şifreyi güvenli bir yerde yedekleyin. Play Console'da **Play App Signing** açık kalsın: Google asıl imza anahtarını kendisi saklar, siz yalnızca bu yükleme anahtarıyla imzalarsınız. Anahtar kaybolursa Play Console'dan sıfırlama istenebilir.
 
 ## 3. AAB üretmek
-Godot 4.4.1 + export şablonları, Android SDK (platforms;android-35, build-tools 35.0.0), JDK 17+ gerekir. Derleme şablonu bir kez kurulmalı: Project → Install Android Build Template (`android/build/` git'e eklenmez).
+Godot 4.5.1 + export şablonları, Android SDK (platforms;android-35, build-tools 35.0.0), JDK 17 gerekir (Gradle derlemesi başka sürümü kabul etmez). Godot 4.5 ile gelen Android kütüphaneleri 16 KB bellek sayfası şartını karşılar (4.4.1 karşılamıyordu). Derleme şablonu bir kez kurulmalı: Project → Install Android Build Template (`android/build/` git'e eklenmez).
 ```
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/yol/karanlik-upload.keystore
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER=upload

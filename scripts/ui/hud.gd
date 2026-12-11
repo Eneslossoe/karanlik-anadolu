@@ -549,7 +549,7 @@ var _banner_queue := []
 func show_banner(title: String, sub := "") -> void:
 	if _banner_busy:
 		if _banner_queue.size() < 4:
-			_banner_queue.append([title, sub])
+			_banner_queue.append([title, sub, Time.get_ticks_msec()])
 		return
 	_banner_busy = true
 	var v := VBoxContainer.new()
@@ -582,9 +582,12 @@ func show_banner(title: String, sub := "") -> void:
 
 func _next_banner() -> void:
 	_banner_busy = false
-	if not _banner_queue.is_empty():
+	# Drop banners that waited too long: they no longer match what's on screen.
+	while not _banner_queue.is_empty():
 		var b: Array = _banner_queue.pop_front()
-		show_banner(b[0], b[1])
+		if Time.get_ticks_msec() - int(b[2]) < 4000:
+			show_banner(b[0], b[1])
+			return
 
 ## Parchment card with a story text and one button (intro, ending).
 func show_story(title: String, paragraphs: Array, button: String, on_close := Callable()) -> void:
