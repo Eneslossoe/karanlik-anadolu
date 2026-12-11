@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dt84jkakdpxra"
-path="res://.godot/imported/bed_cot_Image_0.jpg-7a83446e3515171ccc07753709e7b8a1.ctex"
+path.s3tc="res://.godot/imported/bed_cot_Image_0.jpg-7a83446e3515171ccc07753709e7b8a1.s3tc.ctex"
+path.etc2="res://.godot/imported/bed_cot_Image_0.jpg-7a83446e3515171ccc07753709e7b8a1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "928408a761fda7a1674b942df988cca8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/meshy/bed_cot_Image_0.jpg"
-dest_files=["res://.godot/imported/bed_cot_Image_0.jpg-7a83446e3515171ccc07753709e7b8a1.ctex"]
+dest_files=["res://.godot/imported/bed_cot_Image_0.jpg-7a83446e3515171ccc07753709e7b8a1.s3tc.ctex", "res://.godot/imported/bed_cot_Image_0.jpg-7a83446e3515171ccc07753709e7b8a1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

@@ -268,5 +268,62 @@ func _build_grass(k: Vector2i) -> void:
 		mmi.visibility_range_end_margin = 10.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		holder.add_child(mmi)
+	_build_river_decor(holder, rng, x0, z0)
 	add_child(holder)
 	ch.grass = holder
+
+## River bed and banks: stones and pebbles under the water, reed-like tall grass
+## along the waterline, bushes on the banks (Quaternius Stylized Nature, CC0).
+const RIVER_DECOR := [
+	# models, density per m2, river distance band, scale range, sink, visible range, only below height
+	[["Pebble_Round_1", "Pebble_Round_2", "Pebble_Round_4", "Pebble_Square_2", "Pebble_Square_4", "Pebble_Square_6"],
+		0.22, Vector2(0.0, 10.0), Vector2(2.2, 4.8), 0.04, 60.0, 99.0],
+	[["Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3"], 0.012, Vector2(0.0, 11.5), Vector2(0.25, 0.7), 0.2, 110.0, 99.0],
+	[["RockPath_Round_Wide", "RockPath_Square_Wide", "RockPath_Round_Thin"], 0.02, Vector2(2.0, 9.0), Vector2(1.0, 1.8), 0.03, 70.0, 99.0],
+	[["Grass_Wispy_Tall", "Grass_Common_Tall"], 0.5, Vector2(7.0, 12.5), Vector2(0.9, 1.5), 0.05, 75.0, TerrainGen.WATER + 0.9],
+	[["Plant_7_Big", "Plant_1_Big", "Bush_Common"], 0.025, Vector2(10.0, 16.0), Vector2(0.5, 0.9), 0.05, 90.0, 99.0],
+]
+
+func _build_river_decor(holder: Node3D, rng: RandomNumberGenerator, x0: float, z0: float) -> void:
+	var c := float(TerrainGen.CHUNK)
+	if tg.river_dist(x0 + c * 0.5, z0 + c * 0.5) > c * 0.5 + 60.0:
+		return
+	for spec in RIVER_DECOR:
+		var models: Array = spec[0]
+		var band: Vector2 = spec[2]
+		var sc: Vector2 = spec[3]
+		var by_model := {}
+		var tries := int(c * c * float(spec[1]) * maxf(grass_density, 0.5))
+		for i in tries:
+			var x := x0 + rng.randf() * c
+			var z := z0 + rng.randf() * c
+			var d := tg.river_dist(x, z)
+			if d < band.x or d > band.y:
+				continue
+			var h := tg.height_at(x, z)
+			if h > float(spec[6]):
+				continue
+			var m: String = models[rng.randi() % models.size()]
+			var s := rng.randf_range(sc.x, sc.y)
+			var b := Basis(Vector3.UP, rng.randf() * TAU)
+			b = b * Basis(Vector3.RIGHT, rng.randf_range(-0.15, 0.15))
+			b = b.scaled(Vector3.ONE * s)
+			by_model.get_or_add(m, []).append(Transform3D(b, Vector3(x, h - float(spec[4]) * s, z)))
+		for m in by_model:
+			var fm := _far_mesh(m)
+			if fm[0] == null:
+				continue
+			var xfs: Array = by_model[m]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = fm[0]
+			mm.instance_count = xfs.size()
+			for i in xfs.size():
+				mm.set_instance_transform(i, (xfs[i] as Transform3D) * (fm[1] as Transform3D))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = float(spec[5])
+			mmi.visibility_range_end_margin = 10.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			holder.add_child(mmi)

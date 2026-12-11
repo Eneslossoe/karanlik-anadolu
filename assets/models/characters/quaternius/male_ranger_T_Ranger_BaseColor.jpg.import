@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://2h050ksxu4dk"
-path="res://.godot/imported/male_ranger_T_Ranger_BaseColor.jpg-0962f18ad666c9daef1946b92b5d3c46.ctex"
+path.s3tc="res://.godot/imported/male_ranger_T_Ranger_BaseColor.jpg-0962f18ad666c9daef1946b92b5d3c46.s3tc.ctex"
+path.etc2="res://.godot/imported/male_ranger_T_Ranger_BaseColor.jpg-0962f18ad666c9daef1946b92b5d3c46.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5a8654c2f9073ca6d027c8f52d49a3fe"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/male_ranger_T_Ranger_BaseColor.jpg"
-dest_files=["res://.godot/imported/male_ranger_T_Ranger_BaseColor.jpg-0962f18ad666c9daef1946b92b5d3c46.ctex"]
+dest_files=["res://.godot/imported/male_ranger_T_Ranger_BaseColor.jpg-0962f18ad666c9daef1946b92b5d3c46.s3tc.ctex", "res://.godot/imported/male_ranger_T_Ranger_BaseColor.jpg-0962f18ad666c9daef1946b92b5d3c46.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

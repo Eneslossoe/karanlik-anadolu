@@ -35,6 +35,11 @@ var _pitch := 0.0
 var _send_t := 0.0
 var _stats_t := 0.0
 var _air_vy := 0.0
+## Swimming: deep water floats you at the surface instead of walking the bed.
+var swimming := false
+var _drown_t := 0.0
+const SWIM_DEPTH := 0.98     # feet this far below the surface -> swim
+const FLOAT_DEPTH := 1.05    # where the feet float (head just above water)
 var _action_t := 0.0
 var _net_pos := Vector3.ZERO
 var _net_yaw := 0.0
@@ -169,10 +174,22 @@ func _physics_process(delta: float) -> void:
 	var dir := (transform.basis * Vector3(input.x, 0, input.y))
 	if dir.length() > 1.0:
 		dir = dir.normalized()
-	var accel := 10.0 if is_on_floor() else 2.5
+	var depth := _water_depth()
+	swimming = depth > (SWIM_DEPTH - 0.15 if swimming else SWIM_DEPTH)
+	if swimming:
+		speed = 2.4 if sprinting else 1.7
+		crouching = false
+	var accel := 10.0 if is_on_floor() or swimming else 2.5
 	velocity.x = lerpf(velocity.x, dir.x * speed, accel * delta)
 	velocity.z = lerpf(velocity.z, dir.z * speed, accel * delta)
-	if is_on_floor():
+	if swimming:
+		# Buoyancy: ease toward floating depth, bob a little, no fall damage.
+		var target := TerrainGen.WATER - FLOAT_DEPTH + sin(Time.get_ticks_msec() * 0.003) * 0.04
+		velocity.y = clampf((target - global_position.y) * 4.0, -2.5, 2.0)
+		_air_vy = 0.0
+		if Input.is_action_pressed("jump") and not Game.ui_blocking:
+			velocity.y = 1.2
+	elif is_on_floor():
 		if _air_vy < -11.0:
 			damage((-_air_vy - 11.0) * 8.0, "Düşerek yaralandın.")
 		_air_vy = 0.0
@@ -184,7 +201,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 		_air_vy = minf(_air_vy, velocity.y)
 	# Wading slows you down.
-	if _in_river(0.3):
+	if not swimming and depth > 0.3:
 		velocity.x *= 0.6
 		velocity.z *= 0.6
 	move_and_slide()
@@ -194,7 +211,7 @@ func _physics_process(delta: float) -> void:
 	_action_t = maxf(0.0, _action_t - delta)
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	_footsteps(hspeed * delta, true)
-	var in_water := _in_river(0.6)
+	var in_water := swimming
 	visual.animate(delta, hspeed, is_on_floor(), _action_t, in_water, crouching)
 	_update_held()
 	_update_target()
@@ -211,30 +228,48 @@ func _physics_process(delta: float) -> void:
 		_stats_t = 3.0
 		Game.world.report_stats.rpc_id(1, stats)
 
-## True when standing in the river deeper than `depth` (only the river holds water).
+## How far the feet are below the river surface (0 on land; only the river holds water).
+func _water_depth() -> float:
+	if Game.world == null or Game.world.tg.river_dist(global_position.x, global_position.z) > 14.0:
+		return 0.0
+	return maxf(0.0, TerrainGen.WATER - global_position.y)
+
 func _in_river(depth: float) -> bool:
-	if Game.world == null or global_position.y > TerrainGen.WATER - depth:
-		return false
-	return Game.world.tg.river_dist(global_position.x, global_position.z) < 13.0
+	return _water_depth() > depth
 
 func _survival(delta: float, sprinting: bool) -> void:
-	var mult := 1.6 if sprinting else 1.0
+	var mult := (1.6 if sprinting else 1.0) * Settings.needs_mult()
+	# Cold nights burn food faster away from a fire.
+	if Game.world and (Game.world.time_of_day < 5.5 or Game.world.time_of_day > 20.5) \
+			and not Game.world.near_lit_fire(global_position):
+		mult *= 1.25
 	stats.hunger = maxf(0.0, stats.hunger - 0.0417 * mult * delta)
 	stats.thirst = maxf(0.0, stats.thirst - 0.0667 * mult * delta)
-	if sprinting:
+	if swimming:
+		# Swimming tires you; out of stamina you start to drown.
+		stats.stamina = maxf(0.0, stats.stamina - (9.0 if sprinting else 4.0) * delta)
+		if stats.stamina <= 0.0:
+			damage(6.0 * delta, "")
+			_drown_t -= delta
+			if _drown_t <= 0.0:
+				_drown_t = 4.0
+				Game.toast("Boğuluyorsun! Kıyıya çık.")
+	elif sprinting:
 		stats.stamina = maxf(0.0, stats.stamina - 16.0 * delta)
 	else:
 		stats.stamina = minf(100.0, stats.stamina + 12.0 * delta)
 	if stats.hunger <= 0.0 or stats.thirst <= 0.0:
 		damage(0.4 * delta, "")
 	elif stats.hunger > 50.0 and stats.thirst > 50.0:
-		var regen := 0.25
+		var regen: float = [0.3, 0.18, 0.1][Settings.difficulty]
 		if Game.world and Game.world.near_lit_fire(global_position):
 			regen *= 2.0
 		stats.health = minf(100.0, stats.health + regen * delta)
 
 func damage(amount: float, msg: String) -> void:
 	stats.health -= amount
+	if amount > 15.0:
+		shake(minf(amount / 60.0, 0.6))
 	if msg != "":
 		Game.toast(msg)
 		visual.play_oneshot("hit")
@@ -250,6 +285,15 @@ func _respawn(cause := "") -> void:
 	stats.health = 60.0
 	stats.hunger = maxf(stats.hunger, 40.0)
 	stats.thirst = maxf(stats.thirst, 40.0)
+
+## Moves the local player (cave entrances). Remote peers follow via state sync.
+func teleport(p: Vector3, yaw: float) -> void:
+	global_position = p
+	velocity = Vector3.ZERO
+	_yaw = yaw
+	rotation.y = yaw
+	_air_vy = 0.0
+	swimming = false
 
 func eat(food: float, water: float) -> void:
 	stats.hunger = minf(100.0, stats.hunger + food)
@@ -448,6 +492,29 @@ func net_update(pos: Vector3, yaw: float, _pitch_v: float, anim: Vector4) -> voi
 		_has_net = true
 		global_position = pos
 		rotation.y = yaw
+
+## Keeps the camera out of the river: the spring arm can dip under the surface
+## when swimming or wading (there is no underwater rendering).
+var _shake := 0.0
+
+## Camera shake (boss stomps, big hits). Strength in metres, fades out.
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+func _process(delta: float) -> void:
+	if not is_local or cam == null or Game.world == null:
+		return
+	if _shake > 0.001 and Settings.current().get("shake", true):
+		cam.h_offset = randf_range(-_shake, _shake) * 0.4
+		cam.v_offset = randf_range(-_shake, _shake) * 0.4
+		_shake = move_toward(_shake, 0.0, delta * 1.2)
+	elif cam.h_offset != 0.0 or cam.v_offset != 0.0:
+		cam.h_offset = 0.0
+		cam.v_offset = 0.0
+		_shake = 0.0
+	var g := cam.global_position
+	if Game.world.tg.river_dist(g.x, g.z) < 18.0 and g.y < TerrainGen.WATER + 0.25:
+		cam.global_position.y = TerrainGen.WATER + 0.25
 
 func _remote_update(delta: float) -> void:
 	if not _has_net:

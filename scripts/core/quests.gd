@@ -38,8 +38,13 @@ const FOOD := ["cooked_meat", "flatbread", "berries", "mushroom", "raw_meat"]
 ## need: items (handed over), kills (counted since the start), built (standing
 ## structures of a type), rep. reward: items, rep, unlock (build flag),
 ## villager (joins your village), flag.
+##
+## The story (MÖ 1200): the Hittite kingdom has fallen and a darkness lies on
+## Anatolia. Tepegöz, the one-eyed giant of the old tales, has woken in the
+## Kara Mağara and his kin roam the hills. The goblin chief and the Dev guard
+## the two seals that keep his cave shut. Kill Tepegöz and the story ends.
 const MAIN := [
-	{"title": "Ocağa Katkı", "text": "Kış yaklaşıyor, obanın ateşi sönmemeli. Bize 10 odun ve 6 taş getir, yabancı.",
+	{"title": "Ocağa Katkı", "text": "Yabancı... Hatti'nin büyük kenti yandı, kervanlar kesildi. Geceleri dağlardan Tepegöz'ün sesi geliyor. Önce hayatta kalalım: bize 10 odun ve 6 taş getir.",
 		"need": {"items": {"wood": 10, "stone": 6}}, "reward": {"items": {"flatbread": 4}, "rep": 10}},
 	{"title": "Et Payı", "text": "Avcılarımız yorgun. 3 pişmiş et getirirsen sana post ve ok veririm.",
 		"need": {"items": {"cooked_meat": 3}}, "reward": {"items": {"hide": 2, "arrow": 5}, "rep": 10}},
@@ -49,12 +54,20 @@ const MAIN := [
 		"need": {"built": {"campfire": 1, "shelter": 1}}, "reward": {"rep": 10, "unlock": "house"}},
 	{"title": "İlk Ev", "text": "Kerpiç ev yapmayı artık biliyorsun. Bir ev kur, Muwa yanına gelsin, sana odun taşısın.",
 		"need": {"built": {"house": 1}}, "reward": {"rep": 10, "villager": "muwa", "flag": "raids"}},
+	{"title": "Ormandaki Gözler", "text": "Ormanda yeşil derili cinler, goblinler türedi. Karanlıkla birlikte geldiler. Beş tanesini öldür, nereden geldiklerini görelim.",
+		"need": {"kills": {"goblin": 5}}, "reward": {"rep": 10, "items": {"arrow": 10, "flatbread": 3}}},
 	{"title": "Haydut Baskını", "text": "Köyün büyüdükçe haydutların gözü üstünde olacak. Gece gelirler. Üç haydut yere ser.",
 		"need": {"kills": {"bandit": 3}}, "reward": {"rep": 15, "unlock": "wall", "items": {"bronze_axe": 1}}},
-	{"title": "Büyüyen Köy", "text": "İki ev ve bir ortak depo kur; Tawa da sizinle yaşasın.",
+	{"title": "Cin İni", "text": "Goblinler kuzeydeki Cin İni'nden çıkıyor. Reisleri Tepegöz'ün ilk mührünü taşıyor. İne gir, Goblin Reisi'ni öldür ve mührü al.",
+		"need": {"kills": {"goblin_king": 1}}, "reward": {"rep": 15, "items": {"bronze_sword": 1}}},
+	{"title": "Büyüyen Köy", "text": "İki ev ve bir ortak depo kur; Tawa da sizinle yaşasın. Karanlığa karşı tek başına duramazsın.",
 		"need": {"built": {"house": 2, "storage": 1}}, "reward": {"rep": 15, "villager": "tawa"}},
-	{"title": "Obanın Dostu", "text": "Obanın gözünde saygın biri ol (itibar 80). O gün sana atalarımın kılıcını vereceğim.",
-		"need": {"rep": 80}, "reward": {"items": {"bronze_sword": 1}, "flag": "chief"}},
+	{"title": "Tekgözler", "text": "Kayalık sırtta Tepegöz'ün soyundan tekgözler dolaşıyor. İkisini yere ser; gücünü görmek istiyorum.",
+		"need": {"kills": {"cyclops": 2}}, "reward": {"rep": 15, "items": {"cooked_meat": 4, "arrow": 15}}},
+	{"title": "Dev'in Mağarası", "text": "İkinci mühür, dağdaki mağarada yatan Dev'in boynunda. Uyandırırsan kaçma şansın olmaz; hazırlıklı git.",
+		"need": {"kills": {"dev": 1}}, "reward": {"rep": 20}},
+	{"title": "Tepegöz", "text": "İki mühür sende. Kara Mağara'nın kapısı artık açılır. Tepegöz'ün tek gözü onun tek zaafı. Git ve bu karanlığı bitir.",
+		"need": {"kills": {"tepegoz": 1}}, "reward": {"rep": 50, "flag": "chief"}},
 ]
 
 ## Repeatable errands. Each turn-in raises your standing.

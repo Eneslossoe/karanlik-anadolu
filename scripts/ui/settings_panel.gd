@@ -39,6 +39,15 @@ func _build() -> void:
 	if Settings.is_mobile():
 		gen.add_child(UiTheme.dim("Telefonlarda Mobil - Orta önerilir. Isınma ya da takılma olursa Mobil - Düşük seç."))
 	_check(gen, "FPS göster", Settings.show_fps, func(on): Settings.show_fps = on)
+	var dif := OptionButton.new()
+	for i in Settings.DIFFICULTY.size():
+		dif.add_item(tr(Settings.DIFFICULTY[i]))
+	dif.select(Settings.difficulty)
+	dif.item_selected.connect(func(i):
+		Settings.difficulty = i
+		Settings.save_settings())
+	_row(gen, "Zorluk", dif)
+	gen.add_child(UiTheme.dim("Zor: düşmanlar daha sert vurur, açlık ve susuzluk daha hızlı artar, can daha yavaş dolar."))
 	# Audio
 	var au := _tab("Ses")
 	_slider(au, "Genel ses", Settings.vol_master, func(x): Settings.vol_master = x)

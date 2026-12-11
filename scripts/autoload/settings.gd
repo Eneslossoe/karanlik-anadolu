@@ -64,6 +64,10 @@ var background := "gatherer"
 var last_ip := "127.0.0.1"
 var show_fps := false
 var auto_sprint := true
+## 0 Kolay, 1 Normal, 2 Zor. Enemy damage is applied by the host, needs and
+## healing by each player's own game.
+var difficulty := 1
+const DIFFICULTY := ["Kolay", "Normal", "Zor"]
 const TOUCH_LAYOUT_VERSION := 2
 
 func _ready() -> void:
@@ -151,8 +155,36 @@ func apply_audio() -> void:
 ## immersive mode). Re-applied when the app regains focus, because the system
 ## brings the bars back after the keyboard or a notification shade.
 func _immersive() -> void:
-	if OS.get_name() == "Android":
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	if OS.get_name() != "Android":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	# Some Android 13-15 phones keep the status bar over the game despite the
+	# export's immersive flag: hide the system bars through the Java API too.
+	if not Engine.has_singleton("AndroidRuntime"):
+		return
+	var rt: Object = Engine.get_singleton("AndroidRuntime")
+	var act: Object = rt.call("getActivity")
+	if act == null:
+		return
+	act.call("runOnUiThread", rt.call("createRunnableFromGodotCallable", _hide_system_bars.bind(act)))
+
+func _hide_system_bars(act: Object) -> void:
+	var win: Object = act.call("getWindow")
+	if win == null:
+		return
+	var ver: Object = JavaClassWrapper.wrap("android.os.Build$VERSION")
+	var sdk: int = int(ver.get("SDK_INT")) if ver else 0
+	if sdk >= 30:
+		var ctl: Object = win.call("getInsetsController")
+		var types: Object = JavaClassWrapper.wrap("android.view.WindowInsets$Type")
+		if ctl and types:
+			ctl.call("hide", int(types.call("systemBars")))
+			ctl.call("setSystemBarsBehavior", 2)  # BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+	else:
+		var view: Object = win.call("getDecorView")
+		if view:
+			# IMMERSIVE_STICKY | FULLSCREEN | HIDE_NAVIGATION | LAYOUT_* flags.
+			view.call("setSystemUiVisibility", 0x1000 | 0x4 | 0x2 | 0x400 | 0x200 | 0x100)
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED]:
@@ -163,6 +195,14 @@ static func is_mobile() -> bool:
 
 func use_touch_ui() -> bool:
 	return force_touch_ui or is_mobile()
+
+## Multiplier for damage dealt by animals and monsters.
+func enemy_mult() -> float:
+	return [0.65, 1.15, 1.6][difficulty]
+
+## Multiplier for hunger / thirst drain.
+func needs_mult() -> float:
+	return [0.75, 1.3, 1.65][difficulty]
 
 func current() -> Dictionary:
 	return PRESETS[preset]
@@ -213,6 +253,7 @@ func save_settings() -> void:
 	cf.set_value("touch", "layout_version", TOUCH_LAYOUT_VERSION)
 	cf.set_value("touch", "auto_sprint", auto_sprint)
 	cf.set_value("general", "show_fps", show_fps)
+	cf.set_value("general", "difficulty", difficulty)
 	cf.save(PATH)
 
 func load_settings() -> void:
@@ -239,6 +280,7 @@ func load_settings() -> void:
 	touch_opacity = cf.get_value("touch", "opacity", 0.8)
 	auto_sprint = cf.get_value("touch", "auto_sprint", true)
 	show_fps = cf.get_value("general", "show_fps", false)
+	difficulty = clampi(int(cf.get_value("general", "difficulty", 1)), 0, 2)
 	# Button set changed in v0.3: drop layouts saved for the old buttons.
 	if int(cf.get_value("touch", "layout_version", 1)) != TOUCH_LAYOUT_VERSION:
 		touch_layout = {}

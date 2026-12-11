@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvson700yed8o"
-path="res://.godot/imported/male_peasant_T_Hair_1_BaseColor.jpg-b296048b36052956e8ab2a38f115bd9e.ctex"
+path.s3tc="res://.godot/imported/male_peasant_T_Hair_1_BaseColor.jpg-b296048b36052956e8ab2a38f115bd9e.s3tc.ctex"
+path.etc2="res://.godot/imported/male_peasant_T_Hair_1_BaseColor.jpg-b296048b36052956e8ab2a38f115bd9e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "93143a1081066aa274ee68945f61186a"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/male_peasant_T_Hair_1_BaseColor.jpg"
-dest_files=["res://.godot/imported/male_peasant_T_Hair_1_BaseColor.jpg-b296048b36052956e8ab2a38f115bd9e.ctex"]
+dest_files=["res://.godot/imported/male_peasant_T_Hair_1_BaseColor.jpg-b296048b36052956e8ab2a38f115bd9e.s3tc.ctex", "res://.godot/imported/male_peasant_T_Hair_1_BaseColor.jpg-b296048b36052956e8ab2a38f115bd9e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

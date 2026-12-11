@@ -26,6 +26,7 @@ const SPECS := {
 	"cooked_meat": ["p:meat_cooked", Vector3(0, 0, 0), 1.0],
 	"hide": ["p:hide", Vector3(55, 25, 0), 1.0],
 	"wool": ["p:wool", Vector3(0, 0, 0), 1.0],
+	"salve": ["Pot_1", Vector3(0, 30, 0), 1.0],
 	"campfire": ["campfire", Vector3(0, 20, 0), 1.0],
 	"shelter": ["shelter", Vector3(0, 30, 0), 1.0],
 	"storage": ["storage", Vector3(0, 30, 0), 1.0],

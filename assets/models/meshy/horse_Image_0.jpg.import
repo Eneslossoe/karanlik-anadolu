@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhjonic7xl4c3"
-path="res://.godot/imported/horse_Image_0.jpg-bba9510653343462431645ef8a03d576.ctex"
+path.s3tc="res://.godot/imported/horse_Image_0.jpg-bba9510653343462431645ef8a03d576.s3tc.ctex"
+path.etc2="res://.godot/imported/horse_Image_0.jpg-bba9510653343462431645ef8a03d576.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9078edf2cb1fe257bf5d5f935ee815ab"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/meshy/horse_Image_0.jpg"
-dest_files=["res://.godot/imported/horse_Image_0.jpg-bba9510653343462431645ef8a03d576.ctex"]
+dest_files=["res://.godot/imported/horse_Image_0.jpg-bba9510653343462431645ef8a03d576.s3tc.ctex", "res://.godot/imported/horse_Image_0.jpg-bba9510653343462431645ef8a03d576.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

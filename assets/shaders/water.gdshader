@@ -20,12 +20,17 @@ void fragment() {
 	float d = texture(depth_tex, SCREEN_UV).r;
 	vec4 world = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
 	world.xyz /= world.w;
-	float depth = clamp((VERTEX.z - world.z) * 0.6, 0.0, 1.0);
+	float depth = clamp((VERTEX.z - world.z) * 0.32, 0.0, 1.0);
 	vec3 refr = textureLod(screen_tex, SCREEN_UV + (NORMAL_MAP.xy - 0.5) * 0.02, 1.0).rgb;
 	vec3 col = mix(shallow, deep, depth);
-	ALBEDO = mix(refr * shallow * 2.0, col, smoothstep(0.0, 0.7, depth));
+	ALBEDO = mix(refr * mix(vec3(1.0), shallow * 1.6, 0.6), col, smoothstep(0.05, 0.9, depth));
+	// Broken foam where the water meets the banks and stones.
+	float edge = 1.0 - smoothstep(0.0, 0.1, depth);
+	float fn = texture(n1, uv * vec2(0.5, 0.35) + vec2(TIME * 0.02, TIME * flow * 0.12)).r;
+	float foam = edge * smoothstep(0.42, 0.6, fn + edge * 0.25);
+	ALBEDO = mix(ALBEDO, vec3(0.88, 0.92, 0.9), foam * 0.75);
 	ROUGHNESS = 0.06;
 	METALLIC = 0.0;
 	SPECULAR = 0.6;
-	ALPHA = clamp(0.55 + depth * 0.45, 0.0, 1.0);
+	ALPHA = clamp(0.3 + depth * 0.62 + foam * 0.3, 0.0, 1.0);
 }

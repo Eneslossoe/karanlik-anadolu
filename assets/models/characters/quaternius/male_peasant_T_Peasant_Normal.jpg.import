@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bii742dyepi1d"
-path="res://.godot/imported/male_peasant_T_Peasant_Normal.jpg-aa5442ca2853d8f3c04071090d8f806a.ctex"
+path.s3tc="res://.godot/imported/male_peasant_T_Peasant_Normal.jpg-aa5442ca2853d8f3c04071090d8f806a.s3tc.ctex"
+path.etc2="res://.godot/imported/male_peasant_T_Peasant_Normal.jpg-aa5442ca2853d8f3c04071090d8f806a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "57eae608f2b4573fdf95c05d5ae49022"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/male_peasant_T_Peasant_Normal.jpg"
-dest_files=["res://.godot/imported/male_peasant_T_Peasant_Normal.jpg-aa5442ca2853d8f3c04071090d8f806a.ctex"]
+dest_files=["res://.godot/imported/male_peasant_T_Peasant_Normal.jpg-aa5442ca2853d8f3c04071090d8f806a.s3tc.ctex", "res://.godot/imported/male_peasant_T_Peasant_Normal.jpg-aa5442ca2853d8f3c04071090d8f806a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

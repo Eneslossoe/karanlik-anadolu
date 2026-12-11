@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://hnka4ne33a1n"
-path="res://.godot/imported/rock_cluster_Image_0.jpg-2cb63399fba6e761584f0bc4d3071ec3.ctex"
+path.s3tc="res://.godot/imported/rock_cluster_Image_0.jpg-2cb63399fba6e761584f0bc4d3071ec3.s3tc.ctex"
+path.etc2="res://.godot/imported/rock_cluster_Image_0.jpg-2cb63399fba6e761584f0bc4d3071ec3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "26db2ad4972c2b250f81974b2c98c748"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/meshy/rock_cluster_Image_0.jpg"
-dest_files=["res://.godot/imported/rock_cluster_Image_0.jpg-2cb63399fba6e761584f0bc4d3071ec3.ctex"]
+dest_files=["res://.godot/imported/rock_cluster_Image_0.jpg-2cb63399fba6e761584f0bc4d3071ec3.s3tc.ctex", "res://.godot/imported/rock_cluster_Image_0.jpg-2cb63399fba6e761584f0bc4d3071ec3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

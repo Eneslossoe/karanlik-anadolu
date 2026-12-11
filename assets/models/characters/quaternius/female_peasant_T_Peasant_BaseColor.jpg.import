@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bp2tihhtv1n25"
-path="res://.godot/imported/female_peasant_T_Peasant_BaseColor.jpg-2dfbc3a8947221da893198d825444310.ctex"
+path.s3tc="res://.godot/imported/female_peasant_T_Peasant_BaseColor.jpg-2dfbc3a8947221da893198d825444310.s3tc.ctex"
+path.etc2="res://.godot/imported/female_peasant_T_Peasant_BaseColor.jpg-2dfbc3a8947221da893198d825444310.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a268afabbd06ada4a3d1fbad43bd2ab7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/female_peasant_T_Peasant_BaseColor.jpg"
-dest_files=["res://.godot/imported/female_peasant_T_Peasant_BaseColor.jpg-2dfbc3a8947221da893198d825444310.ctex"]
+dest_files=["res://.godot/imported/female_peasant_T_Peasant_BaseColor.jpg-2dfbc3a8947221da893198d825444310.s3tc.ctex", "res://.godot/imported/female_peasant_T_Peasant_BaseColor.jpg-2dfbc3a8947221da893198d825444310.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

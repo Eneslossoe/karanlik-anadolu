@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://byjgq2fk0ucb2"
-path="res://.godot/imported/crates_barrel_Image_0.jpg-3cd5e9d34571deedb948dc6a68dc714c.ctex"
+path.s3tc="res://.godot/imported/crates_barrel_Image_0.jpg-3cd5e9d34571deedb948dc6a68dc714c.s3tc.ctex"
+path.etc2="res://.godot/imported/crates_barrel_Image_0.jpg-3cd5e9d34571deedb948dc6a68dc714c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "20a3d6de7370ce39f957eade3a8c757a"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/meshy/crates_barrel_Image_0.jpg"
-dest_files=["res://.godot/imported/crates_barrel_Image_0.jpg-3cd5e9d34571deedb948dc6a68dc714c.ctex"]
+dest_files=["res://.godot/imported/crates_barrel_Image_0.jpg-3cd5e9d34571deedb948dc6a68dc714c.s3tc.ctex", "res://.godot/imported/crates_barrel_Image_0.jpg-3cd5e9d34571deedb948dc6a68dc714c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

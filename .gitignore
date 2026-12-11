@@ -3,3 +3,4 @@ build/
 *.import.tmp
 export_credentials.cfg
 *.keystore
+android/build/

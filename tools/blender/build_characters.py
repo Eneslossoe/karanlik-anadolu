@@ -4,14 +4,13 @@
   Fantasy) + hair (rigged to head bone) + clips (Universal Animation Library,
   plus a few clips from the user's own mannequin.glb on the same skeleton)
 
-Skin hidden under clothing is deleted (less overdraw, no poke-through), the
+Base body is cut to head + hands (the outfits carry their own skin), the
 junk "Icosphere" helpers are dropped, textures are capped and exported as JPEG.
 
 Usage: python build_characters.py <ubc_dir> <outfits_dir> <ual_glb> <user_mannequin_glb> <out_dir>
 """
 import os, sys
 import bpy, bmesh
-from mathutils.bvhtree import BVHTree
 
 UBC, OUTF, UAL, USER, OUT = sys.argv[-5:]
 TEX = 1024
@@ -63,36 +62,32 @@ def rebind(objs, arm):
 
 
 def hide_covered_skin(body, cloth):
-    """Delete body vertices that sit inside (behind) the clothing surface."""
-    dg = bpy.context.evaluated_depsgraph_get()
-    bms = []
-    for c in cloth:
-        bm = bmesh.new()
-        bm.from_mesh(c.data)
-        bm.transform(c.matrix_world)
-        bms.append(bm)
-    merged = bmesh.new()
-    for bm in bms:
-        tmp = bpy.data.meshes.new("tmp")
-        bm.to_mesh(tmp)
-        merged.from_mesh(tmp)
-        bpy.data.meshes.remove(tmp)
-    tree = BVHTree.FromBMesh(merged)
+    """Keep only the head and hands of the base body.
+
+    The Fantasy outfits are complete bodies of their own: their arm, leg and
+    torso pieces already carry skin where the outfit is bare. Keeping the base
+    body under them made two skins z-fight ("a character inside the
+    character"). Cut the body at the outfit's collar and cuffs instead.
+    """
+    pts = [c.matrix_world @ v.co for c in cloth for v in c.data.vertices
+           if not any(k in c.name for k in ("Head", "Hood", "Hat", "Helmet"))]
+    print("  cloth:", [c.name for c in cloth])
+    top = max(p.z for p in pts if abs(p.x) < 0.25)   # collar height
+    cuff = max(abs(p.x) for p in pts)                 # sleeve end (T-pose)
     bb = bmesh.new()
     bb.from_mesh(body.data)
     mw = body.matrix_world
-    kill = []
-    for v in bb.verts:
-        p = mw @ v.co
-        hit = tree.find_nearest(p, 0.09)
-        if hit[0] is None:
-            continue
-        loc, nrm, _, dist = hit
-        if (p - loc).dot(nrm) < 0.004:
-            kill.append(v)
+
+    def keep(p):
+        if abs(p.x) >= cuff - 0.03:            # hands
+            return True
+        if p.z >= top + 0.05:                  # head
+            return True
+        return p.z >= top - 0.035 and abs(p.x) < 0.075   # neck only, not shoulders
+    kill = [v for v in bb.verts if not keep(mw @ v.co)]
     bmesh.ops.delete(bb, geom=kill, context="VERTS")
     bb.to_mesh(body.data)
-    print("  skin verts removed:", len(kill))
+    print("  collar %.3f cuff %.3f skin verts removed: %d" % (top, cuff, len(kill)))
 
 
 def cap_textures():

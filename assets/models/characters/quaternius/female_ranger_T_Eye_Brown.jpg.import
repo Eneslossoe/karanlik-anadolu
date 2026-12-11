@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://df0axqsgpdnv1"
-path="res://.godot/imported/female_ranger_T_Eye_Brown.jpg-aea2cc4f6a8f846af58cd5923525e18b.ctex"
+path.s3tc="res://.godot/imported/female_ranger_T_Eye_Brown.jpg-aea2cc4f6a8f846af58cd5923525e18b.s3tc.ctex"
+path.etc2="res://.godot/imported/female_ranger_T_Eye_Brown.jpg-aea2cc4f6a8f846af58cd5923525e18b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1ed4ce37e1a706e4e6637f722cc8601d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/female_ranger_T_Eye_Brown.jpg"
-dest_files=["res://.godot/imported/female_ranger_T_Eye_Brown.jpg-aea2cc4f6a8f846af58cd5923525e18b.ctex"]
+dest_files=["res://.godot/imported/female_ranger_T_Eye_Brown.jpg-aea2cc4f6a8f846af58cd5923525e18b.s3tc.ctex", "res://.godot/imported/female_ranger_T_Eye_Brown.jpg-aea2cc4f6a8f846af58cd5923525e18b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

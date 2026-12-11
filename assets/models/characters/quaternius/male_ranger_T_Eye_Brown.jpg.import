@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://e0t3nni5vdbd"
-path="res://.godot/imported/male_ranger_T_Eye_Brown.jpg-dca435ee1718c9b34b00dd29f06cdb53.ctex"
+path.s3tc="res://.godot/imported/male_ranger_T_Eye_Brown.jpg-dca435ee1718c9b34b00dd29f06cdb53.s3tc.ctex"
+path.etc2="res://.godot/imported/male_ranger_T_Eye_Brown.jpg-dca435ee1718c9b34b00dd29f06cdb53.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1ed4ce37e1a706e4e6637f722cc8601d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/male_ranger_T_Eye_Brown.jpg"
-dest_files=["res://.godot/imported/male_ranger_T_Eye_Brown.jpg-dca435ee1718c9b34b00dd29f06cdb53.ctex"]
+dest_files=["res://.godot/imported/male_ranger_T_Eye_Brown.jpg-dca435ee1718c9b34b00dd29f06cdb53.s3tc.ctex", "res://.godot/imported/male_ranger_T_Eye_Brown.jpg-dca435ee1718c9b34b00dd29f06cdb53.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

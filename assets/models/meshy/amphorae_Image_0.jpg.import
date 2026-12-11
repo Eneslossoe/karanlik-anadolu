@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://3nrgutgc0avt"
-path="res://.godot/imported/amphorae_Image_0.jpg-f81ca16a7ee33f53752a5df6db41956c.ctex"
+path.s3tc="res://.godot/imported/amphorae_Image_0.jpg-f81ca16a7ee33f53752a5df6db41956c.s3tc.ctex"
+path.etc2="res://.godot/imported/amphorae_Image_0.jpg-f81ca16a7ee33f53752a5df6db41956c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "834a82be7cf96d29632deecce3680859"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/meshy/amphorae_Image_0.jpg"
-dest_files=["res://.godot/imported/amphorae_Image_0.jpg-f81ca16a7ee33f53752a5df6db41956c.ctex"]
+dest_files=["res://.godot/imported/amphorae_Image_0.jpg-f81ca16a7ee33f53752a5df6db41956c.s3tc.ctex", "res://.godot/imported/amphorae_Image_0.jpg-f81ca16a7ee33f53752a5df6db41956c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

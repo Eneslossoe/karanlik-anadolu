@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqg4a4tetx3ie"
-path="res://.godot/imported/ogre_tripo_rgb_e3aaa026-7697-4651-87fc-26b8ca583c4e.jpg-a99b98df316f07337aaba8e312925f9e.ctex"
+path.s3tc="res://.godot/imported/ogre_tripo_rgb_e3aaa026-7697-4651-87fc-26b8ca583c4e.jpg-a99b98df316f07337aaba8e312925f9e.s3tc.ctex"
+path.etc2="res://.godot/imported/ogre_tripo_rgb_e3aaa026-7697-4651-87fc-26b8ca583c4e.jpg-a99b98df316f07337aaba8e312925f9e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "eae4a0afb0ef4b1e6c4514cc5ccc3e6f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/user/ogre_tripo_rgb_e3aaa026-7697-4651-87fc-26b8ca583c4e.jpg"
-dest_files=["res://.godot/imported/ogre_tripo_rgb_e3aaa026-7697-4651-87fc-26b8ca583c4e.jpg-a99b98df316f07337aaba8e312925f9e.ctex"]
+dest_files=["res://.godot/imported/ogre_tripo_rgb_e3aaa026-7697-4651-87fc-26b8ca583c4e.jpg-a99b98df316f07337aaba8e312925f9e.s3tc.ctex", "res://.godot/imported/ogre_tripo_rgb_e3aaa026-7697-4651-87fc-26b8ca583c4e.jpg-a99b98df316f07337aaba8e312925f9e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=1024
 detect_3d/compress_to=1

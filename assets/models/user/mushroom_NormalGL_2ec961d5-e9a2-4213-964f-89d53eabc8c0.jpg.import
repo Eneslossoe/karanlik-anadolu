@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0uev741qnt1m"
-path="res://.godot/imported/mushroom_NormalGL_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-893631beac384656e1d85d84f0007ee4.ctex"
+path.s3tc="res://.godot/imported/mushroom_NormalGL_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-893631beac384656e1d85d84f0007ee4.s3tc.ctex"
+path.etc2="res://.godot/imported/mushroom_NormalGL_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-893631beac384656e1d85d84f0007ee4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "de2d6b1d29c755b1007584607b3b4ea7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/user/mushroom_NormalGL_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg"
-dest_files=["res://.godot/imported/mushroom_NormalGL_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-893631beac384656e1d85d84f0007ee4.ctex"]
+dest_files=["res://.godot/imported/mushroom_NormalGL_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-893631beac384656e1d85d84f0007ee4.s3tc.ctex", "res://.godot/imported/mushroom_NormalGL_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-893631beac384656e1d85d84f0007ee4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

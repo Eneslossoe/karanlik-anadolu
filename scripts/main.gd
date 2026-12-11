@@ -407,6 +407,41 @@ func _run_smoke() -> void:
 	world._start_raid(world.village_center())
 	await _wait(0.2)
 	_check("raid_started", world.animals.raiders_active() > 0, str(world.animals.raiders_active()))
+	# Monsters, caves and the story's end.
+	var n_gob := 0
+	for id in world.animals.animals:
+		if world.animals.animals[id].t == "goblin":
+			n_gob += 1
+	_check("goblins_spawned", n_gob > 0, str(n_gob))
+	_check("caves_built", world.caves.mouths.size() == 3 and not world.caves.is_open("kara"))
+	world._enter_cave("cin")
+	await _wait(0.3)
+	_check("cave_enter", Caves.cave_at(me.global_position) == "cin", str(me.global_position))
+	world._leave_cave("cin")
+	await _wait(0.3)
+	_check("cave_leave", Caves.cave_at(me.global_position) == "" and me.global_position.y > -5.0)
+	for boss in ["goblin_king", "dev", "tepegoz"]:
+		var bid := -1
+		for id in world.animals.animals:
+			if world.animals.animals[id].t == boss:
+				bid = id
+		if bid < 0:
+			_check("boss_" + boss, false, "missing")
+			continue
+		var cid: String = Animals.TYPES[boss].cave
+		me.teleport(Caves.hall_spawn(cid), 0.0)
+		var b: Dictionary = world.animals.animals[bid]
+		for i in 4:
+			if b.state == "dead":
+				break
+			b.p = me.global_position + Vector3(0, 0, -1.6)
+			world.animals.hit(Game.my_id(), me.global_position + Vector3(0, 0.8, 0), Vector3(0, 0, -1), 2.5, 5000.0)
+			await _wait(0.1)
+		_check("boss_" + boss, b.state == "dead" and world.village.flags.get(Caves.CAVES[cid].flag, false))
+		if boss == "dev":
+			_check("final_cave_open", world.caves.is_open("kara"))
+	_check("story_ended", world.village.flags.get("ended", false))
+	world._leave_cave("kara")
 	var n_structures := world.structures.size()
 	# Save and reload.
 	var err := world.save_now()
@@ -711,8 +746,56 @@ func _run_shots(dir: String) -> void:
 		["02_fpp_forest_river", Vector3(10, 0, 40), 1.2, -0.08, false, 9.0],
 		["03_rocky_ridge", Vector3(85, 0, -75), 2.2, -0.12, true, 15.0],
 		["04_overview", Vector3(-20, 0, 95), 2.4, -0.35, true, 17.5]]
-	if Game.arg_value("--only") in ["close", "char"]:
+	if Game.arg_value("--only") in ["close", "char", "river", "caves"]:
 		views = []
+	if Game.arg_value("--only") == "caves":
+		for cid in Caves.ORDER:
+			var m: Dictionary = world.caves.mouths[cid]
+			var yaw: float = m.yaw
+			var out := world.caves.mouth_exit(cid) + Vector3(sin(yaw), 0, cos(yaw)) * 6.0
+			out.y = world.tg.height_at(out.x, out.z) + 0.4
+			world.time_of_day = 17.0
+			me.teleport(out, yaw)
+			me._pitch = -0.12
+			me._set_view(true)
+			world.chunks.force_load_around(out)
+			await _wait(2.0)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/cave_%s_mouth.png" % [dir, cid])
+			world._enter_cave(cid)
+			me._pitch = -0.05
+			await _wait(2.5)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/cave_%s_hall.png" % [dir, cid])
+			me.teleport(Caves.boss_spot(cid) + Vector3(1.5, 0.3, 7.0), 0.15)
+			me._pitch = 0.05
+			await _wait(1.5)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/cave_%s_boss.png" % [dir, cid])
+			print("[SHOT] cave ", cid, " mouth=", m.p, " in_hall=", Caves.in_hall(cid, me.global_position))
+		get_tree().quit()
+		return
+	if Game.arg_value("--only") == "river":
+		# Swimming in the channel, then a bank view along the river.
+		for rv in [["river_swim", 140.0, 0.0, -0.2], ["river_bank", 60.0, 11.0, -0.3], ["river_wade", -40.0, 6.5, -0.15]]:
+			var rz: float = rv[1]
+			var rx := world.tg.river_x(rz) + float(rv[2])
+			me.global_position = Vector3(rx, world.tg.height_at(rx, rz) + 0.3, rz)
+			me._yaw = PI * 0.92
+			me._pitch = rv[3]
+			me._set_view(true)
+			world.time_of_day = 10.5
+			world.chunks.force_load_around(me.global_position)
+			await _wait(1.0)
+			Input.action_press("move_forward")
+			await _wait(1.6)
+			Input.action_release("move_forward")
+			await _wait(0.4)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, rv[0]])
+			print("[SHOT] ", rv[0], " swimming=", me.swimming, " y=", me.global_position.y)
+		get_tree().quit()
+		return
 	for v in views:
 		var p: Vector3 = v[1]
 		p.y = world.tg.height_at(p.x, p.z) + 0.5

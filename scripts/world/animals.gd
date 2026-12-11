@@ -20,13 +20,39 @@ const TYPES := {
 		"biome": "meadow"},
 	# Night predator: hunts players in the dark, keeps away from campfires.
 	"wolf":    {"name": "Kurt", "model": "Wolf", "hp": 50.0, "speed": 1.5, "run": 6.4,
-		"count": 12, "drops": {"raw_meat": 2, "hide": 2}, "tint": Color(0.46, 0.45, 0.45), "scale": 1.0,
+		"count": 16, "drops": {"raw_meat": 2, "hide": 2}, "tint": Color(0.46, 0.45, 0.45), "scale": 1.0,
 		"biome": "forest", "aggressive": true, "bite": 11.0, "hunter": true, "msg": "Kurt saldırdı!"},
 	# Raiders: hidden until World starts a raid on the players' village.
 	"bandit":  {"name": "Haydut", "human": true, "hp": 60.0, "speed": 1.7, "run": 5.0,
 		"count": 5, "drops": {"flatbread": 1, "arrow": 3, "hide": 1}, "aggressive": true, "bite": 12.0,
 		"raider": true, "msg": "Haydut vurdu!", "biome": "meadow"},
+	# Goblins: small, fast, in packs in the forests; braver at night.
+	"goblin":  {"name": "Goblin", "human": true, "goblin": true, "hp": 42.0, "speed": 1.9, "run": 5.7,
+		"count": 18, "drops": {"arrow": 2, "flatbread": 1, "fiber": 2}, "aggressive": true, "bite": 9.0,
+		"stalker": 15.0, "msg": "Goblin bıçakladı!", "biome": "forest", "scale": 0.74,
+		"skin": Color(0.5, 0.78, 0.36), "weapon": "knife"},
+	# Tekgöz: Tepegöz's kin on the rocky ridge. Slow, hits like a falling tree.
+	"cyclops": {"name": "Tekgöz", "glb": "cyclops_rig", "hp": 260.0, "speed": 1.1, "run": 4.3,
+		"count": 5, "drops": {"raw_meat": 5, "hide": 3}, "aggressive": true, "bite": 24.0, "reach": 2.6,
+		"stalker": 14.0, "msg": "Tekgöz ezdi!", "biome": "rocky", "height": 2.5, "hit_r": 1.5, "hit_h": 1.4,
+		"box": Vector3(1.4, 2.3, 1.2)},
+	# Bosses: one each, in their caves (Caves.CAVES). They never come back.
+	"goblin_king": {"name": "Goblin Reisi", "human": true, "goblin": true, "boss": true, "cave": "cin",
+		"hp": 450.0, "speed": 2.0, "run": 5.0, "count": 0, "drops": {"bronze_pick": 1, "flatbread": 5, "arrow": 10},
+		"aggressive": true, "bite": 17.0, "reach": 2.0, "stalker": 24.0, "msg": "Goblin Reisi vurdu!", "scale": 1.05,
+		"skin": Color(0.38, 0.6, 0.28), "weapon": "bronze_sword", "hit_r": 1.2},
+	"dev": {"name": "Dev", "glb": "ogre_rig", "boss": true, "cave": "dev", "hp": 850.0, "speed": 1.2, "run": 4.0,
+		"count": 0, "drops": {"raw_meat": 10, "hide": 5}, "aggressive": true, "bite": 30.0, "reach": 3.0,
+		"stalker": 24.0, "msg": "Dev ezdi!", "height": 3.4, "stomp": true, "hit_r": 1.8, "hit_h": 1.7,
+		"box": Vector3(1.8, 3.2, 1.6)},
+	"tepegoz": {"name": "Tepegöz", "glb": "cyclops_rig", "boss": true, "cave": "kara", "hp": 1700.0,
+		"speed": 1.3, "run": 4.5, "count": 0, "drops": {}, "aggressive": true, "bite": 40.0, "reach": 4.2,
+		"stalker": 26.0, "msg": "Tepegöz ezdi!", "height": 5.2, "stomp": true, "hit_r": 2.6, "hit_h": 3.0,
+		"box": Vector3(2.6, 5.0, 2.2), "tint": Color(0.78, 0.72, 0.9)},
 }
+## Guards around each cave's boss.
+const CAVE_GUARDS := {"cin": ["goblin", "goblin", "goblin", "goblin"], "dev": ["cyclops", "goblin", "goblin"],
+	"kara": ["cyclops", "cyclops", "goblin", "goblin"]}
 const NET_STATES := ["idle", "walk", "flee", "charge", "raid"]
 const RESPAWN := 240.0
 const SYNC_RATE := 0.2
@@ -66,8 +92,54 @@ func spawn_all() -> void:
 				animals[id].timer = INF
 				animal_gone(id)
 			id += 1
+	# Cave halls: a boss and its guards each.
+	for cid in Caves.ORDER:
+		var bt := ""
+		for t in TYPES:
+			if TYPES[t].get("cave", "") == cid:
+				bt = t
+		var spots := [[bt, Caves.boss_spot(cid)]]
+		var gi := 0
+		for g in CAVE_GUARDS.get(cid, []):
+			var a := TAU * gi / maxf(1.0, CAVE_GUARDS[cid].size()) + 0.4
+			spots.append([g, Caves.boss_spot(cid) + Vector3(sin(a) * 7.0, 0, cos(a) * 5.0 + 4.0)])
+			gi += 1
+		for sp in spots:
+			var p: Vector3 = sp[1]
+			animals[id] = {"t": sp[0], "p": p, "yaw": PI, "hp": TYPES[sp[0]].hp, "state": "idle", "home": p,
+				"goal": p, "timer": _rng.randf_range(1, 6), "target": 0, "cd": 0.0, "net_p": p, "net_yaw": PI,
+				"cave": cid, "swings": 0}
+			_make_node(id)
+			id += 1
+
+## Host, after the save is loaded: bosses already beaten stay dead.
+func apply_story(flags: Dictionary) -> void:
+	for id in animals:
+		var a: Dictionary = animals[id]
+		var d: Dictionary = TYPES[a.t]
+		if d.get("boss", false) and flags.get(Caves.CAVES[d.cave].flag, false) and a.state != "dead":
+			a.state = "dead"
+			a.timer = INF
+			animal_dead(id, a.p, a.yaw)
+			animal_gone(id)
+
+## Where an animal may stand: ground height, or NAN if it may not go there.
+func _ground(a: Dictionary, np: Vector3) -> float:
+	if a.has("cave"):
+		return 0.0 if Caves.in_hall(a.cave, np, 2.0) else NAN
+	var h := tg.height_at(np.x, np.z)
+	if h > TerrainGen.WATER - 0.2 and tg.slope_at(np.x, np.z) < 0.6 \
+			and absf(np.x) < TerrainGen.HALF - 60 and absf(np.z) < TerrainGen.HALF - 60:
+		return h
+	return NAN
 
 func _find_home(biome: String) -> Vector3:
+	if biome == "rocky":
+		for k in 60:
+			var x := TerrainGen.ROCKY.x + _rng.randf_range(-70, 70)
+			var z := TerrainGen.ROCKY.y + _rng.randf_range(-70, 70)
+			if tg.slope_at(x, z) < 0.35 and tg.height_at(x, z) < 48.0 and tg.river_dist(x, z) > 16.0:
+				return Vector3(x, tg.height_at(x, z), z)
 	for k in 60:
 		var x := _rng.randf_range(-TerrainGen.HALF + 75, TerrainGen.HALF - 75)
 		var z := _rng.randf_range(-TerrainGen.HALF + 75, TerrainGen.HALF - 75)
@@ -89,7 +161,7 @@ func _make_node(id: int) -> void:
 	body.ref = id
 	body.collision_layer = 1
 	body.collision_mask = 0
-	var model: Node3D = null if d.get("human", false) else AssetLibrary.instance(d.model)
+	var model: Node3D = null if d.get("human", false) else AssetLibrary.instance(d.get("glb", d.get("model", "")))
 	if d.get("human", false):
 		var cm := CharacterModel.new()
 		cm.outfit = "warrior"
@@ -97,11 +169,37 @@ func _make_node(id: int) -> void:
 		cm.hair_seed = "bandit%d" % id
 		cm.name = "Model"
 		cm.rotation.y = PI   # characters face -Z, animals +Z
+		if d.get("goblin", false):
+			cm.skin_tint = d.skin
+			cm.eye_tint = Color(1.0, 0.85, 0.2)
+			cm.scale = Vector3.ONE * float(d.scale)
 		body.add_child(cm)
 		body.set_meta("cm", cm)
+		var weapon: String = d.get("weapon", "spear" if id % 2 == 0 else "knife")
+		var goblin: bool = d.get("goblin", false)
 		cm.ready.connect(func():
-			cm.hold("spear" if id % 2 == 0 else "knife")
-			_darken(cm))
+			cm.hold(weapon)
+			_darken(cm, Color(0.36, 0.33, 0.22) if goblin else Color(0.42, 0.3, 0.3)))
+	elif model and d.has("glb"):
+		model.name = "Model"
+		# Tripo exports are normalised to ~1 m: scale to the creature's height.
+		var bb := Caves._aabb(model)
+		model.scale = Vector3.ONE * float(d.get("height", 2.0)) / maxf(bb.size.y, 0.01)
+		body.add_child(model)
+		if d.has("tint"):
+			for mi in model.find_children("*", "MeshInstance3D", true, false):
+				var m3: MeshInstance3D = mi
+				for si in m3.mesh.get_surface_count():
+					var mat := m3.mesh.surface_get_material(si)
+					if mat is BaseMaterial3D:
+						var tm: BaseMaterial3D = mat.duplicate()
+						tm.albedo_color = d.tint
+						m3.set_surface_override_material(si, tm)
+		var aps2 := model.find_children("*", "AnimationPlayer", true, false)
+		if not aps2.is_empty():
+			body.set_meta("anim", aps2[0])
+			for n in aps2[0].get_animation_list():
+				aps2[0].get_animation(n).loop_mode = Animation.LOOP_LINEAR if n in ["idle", "walk", "run"] else Animation.LOOP_NONE
 	elif model:
 		model.name = "Model"
 		model.scale = Vector3.ONE * float(d.get("scale", 1.0))
@@ -125,8 +223,12 @@ func _make_node(id: int) -> void:
 	var len := 1.3 if small else 2.0
 	var hgt := 0.9 if small else 1.5
 	box.size = Vector3(0.7 if len < 1.5 else 0.9, hgt, len)
+	if d.get("human", false):
+		box.size = Vector3(0.7, 1.7, 0.7) * float(d.get("scale", 1.0))
+	if d.has("box"):
+		box.size = d.box
 	cs.shape = box
-	cs.position.y = hgt * 0.5
+	cs.position.y = box.size.y * 0.5
 	body.add_child(cs)
 	add_child(body)
 	body.global_position = a.p
@@ -135,7 +237,7 @@ func _make_node(id: int) -> void:
 	_set_anim(id, "idle")
 
 ## Raiders wear dark, dyed clothes so they read as enemies at a glance.
-func _darken(cm: CharacterModel) -> void:
+func _darken(cm: CharacterModel, col := Color(0.42, 0.3, 0.3)) -> void:
 	for mi in cm.find_children("*", "MeshInstance3D", true, false):
 		var m: MeshInstance3D = mi
 		if m.mesh == null:
@@ -145,7 +247,7 @@ func _darken(cm: CharacterModel) -> void:
 			if mat is BaseMaterial3D and not mat.resource_name.contains("Body") and not mat.resource_name.contains("Eye") \
 					and not mat.resource_name.contains("Hair") and not mat.resource_name.contains("Superhero"):
 				var dm: BaseMaterial3D = mat.duplicate()
-				dm.albedo_color = Color(0.42, 0.3, 0.3)
+				dm.albedo_color = col
 				m.set_surface_override_material(si, dm)
 
 func _set_anim(id: int, state: String) -> void:
@@ -163,6 +265,10 @@ func _set_anim(id: int, state: String) -> void:
 	if n == null or not n.has_meta("anim"):
 		return
 	var ap: AnimationPlayer = n.get_meta("anim")
+	if n.get_meta("busy_t", 0.0) > 0.0 and state != "dead":
+		# Attack / hit / roar clip still playing.
+		n.set_meta("busy_t", n.get_meta("busy_t", 0.0) - get_physics_process_delta_time())
+		return
 	var want: Array = {"idle": ["idle"], "walk": ["walkslow", "walk", "walking", "jump"],
 		"flee": ["run", "walking", "jump"], "charge": ["run", "walking", "jump"],
 		"dead": ["death", "idle"]}.get(state, ["idle"])
@@ -272,9 +378,13 @@ func _simulate(delta: float) -> void:
 						# Fire keeps wolves away.
 						a.state = "flee"
 						a.timer = 8.0
-					elif tp.global_position.distance_to(a.p) < 1.6 and a.cd <= 0.0:
-						a.cd = 1.6
-						world.damage_player(a.target, d.bite, d.get("msg", "Yaban domuzu saldırdı!"))
+					elif a.has("cave") and not Caves.in_hall(a.cave, tp.global_position, -2.0):
+						# Target left the cave: go back to guarding.
+						a.state = "walk"
+						a.goal = a.home
+						a.timer = 20.0
+					elif _flat_dist(tp.global_position, a.p) < float(d.get("reach", 1.6)) and a.cd <= 0.0:
+						_monster_swing(id, a, d)
 		if speed > 0.0:
 			var to: Vector3 = a.goal - a.p
 			to.y = 0
@@ -283,10 +393,9 @@ func _simulate(delta: float) -> void:
 				a.yaw = lerp_angle(a.yaw, want_yaw, minf(1.0, delta * 4.0))
 				var step := Vector3(sin(a.yaw), 0, cos(a.yaw)) * speed * delta
 				var np: Vector3 = a.p + step
-				var h := tg.height_at(np.x, np.z)
-				# Stay out of deep water and off the map edge.
-				if h > TerrainGen.WATER - 0.2 and tg.slope_at(np.x, np.z) < 0.6 \
-						and absf(np.x) < TerrainGen.HALF - 60 and absf(np.z) < TerrainGen.HALF - 60:
+				# Stay out of deep water, off the map edge and inside cave halls.
+				var h := _ground(a, np)
+				if not is_nan(h):
 					np.y = h
 					a.p = np
 				else:
@@ -299,6 +408,26 @@ func _simulate(delta: float) -> void:
 		n.rotation.y = a.yaw
 		_set_anim(id, a.state)
 
+static func _flat_dist(p: Vector3, q: Vector3) -> float:
+	return Vector2(p.x - q.x, p.z - q.z).length()
+
+## Host: a melee swing. Bosses stomp every third swing (hits everyone close)
+## and swing faster when badly hurt.
+func _monster_swing(id: int, a: Dictionary, d: Dictionary) -> void:
+	var enraged: bool = d.get("boss", false) and a.hp < float(d.hp) * 0.35
+	a.cd = (1.3 if enraged else 1.9) if d.get("boss", false) else 1.6
+	a.swings = int(a.get("swings", 0)) + 1
+	var stomp: bool = d.get("stomp", false) and a.swings % 3 == 0
+	world._bcast_node(self, "monster_attack", [id, stomp])
+	var dmg: float = float(d.bite) * Settings.enemy_mult()
+	if stomp:
+		for pid in world.pinfo:
+			var pn := world.player_node(pid)
+			if pn and _flat_dist(pn.global_position, a.p) < float(d.get("reach", 1.6)) + 2.8:
+				world.damage_player(pid, dmg * 0.8, d.get("msg", ""))
+	else:
+		world.damage_player(a.target, dmg, d.get("msg", "Yaban domuzu saldırdı!"))
+
 func is_night() -> bool:
 	return world.time_of_day < 5.5 or world.time_of_day > 20.5
 
@@ -306,6 +435,9 @@ func _scare_check(id: int, a: Dictionary) -> void:
 	var d: Dictionary = TYPES[a.t]
 	if d.get("hunter", false):
 		_hunt_check(a)
+		return
+	if d.has("stalker"):
+		_stalk_check(id, a, d)
 		return
 	if d.get("aggressive", false):
 		return
@@ -319,6 +451,25 @@ func _scare_check(id: int, a: Dictionary) -> void:
 			a.state = "flee"
 			a.target = pid
 			a.timer = 5.0
+			return
+
+## Goblins, tekgözler and bosses: attack whoever comes close (farther at night).
+func _stalk_check(id: int, a: Dictionary, d: Dictionary) -> void:
+	var r: float = float(d.stalker) * (1.4 if is_night() and not a.has("cave") else 1.0)
+	for pid in world.pinfo:
+		var pn := world.player_node(pid)
+		if pn == null:
+			continue
+		if a.has("cave") and not Caves.in_hall(a.cave, pn.global_position, -2.0):
+			continue
+		var sneaking: bool = pn.get("crouching") == true
+		if _flat_dist(pn.global_position, a.p) < (r * 0.55 if sneaking else r):
+			a.state = "charge"
+			a.target = pid
+			a.timer = 30.0 if d.get("boss", false) else 16.0
+			if d.get("boss", false) and not a.get("roared", false):
+				a.roared = true
+				world._bcast_node(self, "boss_roar", [id])
 			return
 
 ## Wolves: hunt at night (unless the player is by a fire), shy by day.
@@ -343,9 +494,12 @@ func _hunt_check(a: Dictionary) -> void:
 
 func _respawn(id: int) -> void:
 	var a: Dictionary = animals[id]
+	if TYPES[a.t].get("boss", false):
+		a.timer = INF
+		return
 	a.hp = TYPES[a.t].hp
 	a.p = a.home
-	a.p.y = tg.height_at(a.p.x, a.p.z)
+	a.p.y = 0.0 if a.has("cave") else tg.height_at(a.p.x, a.p.z)
 	a.state = "idle"
 	a.timer = 3.0
 	world._bcast_node(self, "animal_alive", [id, a.p])
@@ -358,26 +512,30 @@ func hit(attacker: int, origin: Vector3, dir: Vector3, reach: float, dmg: float)
 		var a: Dictionary = animals[id]
 		if a.state == "dead":
 			continue
-		var c: Vector3 = a.p + Vector3(0, 0.6, 0)
+		var td: Dictionary = TYPES[a.t]
+		var hr: float = td.get("hit_r", 1.1)
+		var c: Vector3 = a.p + Vector3(0, td.get("hit_h", 0.6), 0)
 		var to := c - origin
 		var along := to.dot(dir)
-		if along < 0.0 or along > reach + 0.8:
+		if along < 0.0 or along > reach + 0.8 + (hr - 1.1):
 			continue
 		var off := (to - dir * along).length()
-		if off < 1.1 and along < bd:
+		if off < hr and along < bd:
 			bd = along
 			best = id
 	if best < 0:
 		return false
 	var a: Dictionary = animals[best]
 	a.hp -= dmg
+	if TYPES[a.t].get("boss", false):
+		world._bcast_node(self, "boss_hp", [best, maxf(a.hp, 0.0)])
 	a.target = attacker
 	if a.state == "raid":
 		a.state = "charge"
 		a.timer = 12.0
 	if a.hp <= 0.0:
 		a.state = "dead"
-		a.timer = RESPAWN
+		a.timer = INF if TYPES[a.t].get("boss", false) else RESPAWN
 		world._bcast_node(self, "animal_dead", [best, a.p, a.yaw])
 		world.on_kill(attacker, a.t)
 		if TYPES[a.t].get("human", false):
@@ -386,7 +544,7 @@ func hit(attacker: int, origin: Vector3, dir: Vector3, reach: float, dmg: float)
 			world._toast_to(attacker, "%s avlandı! Kesmek için etkileşime geç.", [TYPES[a.t].name])
 	elif TYPES[a.t].get("aggressive", false):
 		a.state = "charge"
-		a.timer = 10.0
+		a.timer = 30.0 if TYPES[a.t].get("boss", false) else 10.0
 	else:
 		a.state = "flee"
 		a.timer = 7.0
@@ -476,6 +634,58 @@ func animal_hurt(id: int) -> void:
 		tw.tween_property(n, "scale", Vector3.ONE * 1.08, 0.06)
 		tw.tween_property(n, "scale", Vector3.ONE, 0.1)
 	Sfx.play_at("hit_animal", n.global_position if n else Vector3.ZERO)
+
+@rpc("authority", "reliable")
+func monster_attack(id: int, stomp: bool) -> void:
+	var n: Node3D = nodes.get(id)
+	if n == null:
+		return
+	if n.has_meta("cm"):
+		human_attack(id)
+		return
+	if n.has_meta("anim"):
+		var ap: AnimationPlayer = n.get_meta("anim")
+		var clip := "roar" if stomp and ap.has_animation("roar") else "attack"
+		if ap.has_animation(clip):
+			ap.play(clip, 0.15)
+			n.set_meta("busy_t", minf(ap.get_animation(clip).length, 1.4))
+	Sfx.play_at("swing", n.global_position + Vector3(0, 1.5, 0), 4.0)
+	if stomp:
+		Fx.burst(world, n.global_position + Vector3(0, 0.3, 0), Color(0.55, 0.5, 0.42), 26, 0.22, 5.0)
+		Sfx.play_at("mine", n.global_position, 6.0)
+		var me: Node3D = Game.local_player
+		if me and me.global_position.distance_to(n.global_position) < 14.0 and me.has_method("shake"):
+			me.shake(0.5)
+
+@rpc("authority", "reliable")
+func boss_roar(id: int) -> void:
+	var n: Node3D = nodes.get(id)
+	if n == null or id < 0:
+		return
+	if n.has_meta("anim"):
+		var ap: AnimationPlayer = n.get_meta("anim")
+		if ap.has_animation("roar"):
+			ap.play("roar", 0.2)
+			n.set_meta("busy_t", minf(ap.get_animation("roar").length, 2.0))
+	Sfx.play_at("roar", n.global_position, 8.0)
+	if world.hud and world.hud.has_method("show_banner"):
+		world.hud.show_banner(tr(TYPES[animals[id].t].name), "")
+
+@rpc("authority", "reliable")
+func boss_hp(id: int, hp: float) -> void:
+	if animals.has(id):
+		animals[id].hp = hp
+
+## Local: the boss of the cave the camera is in, for the HUD bar ({} if none).
+func boss_view(cid: String) -> Dictionary:
+	for id in animals:
+		var a: Dictionary = animals[id]
+		var d: Dictionary = TYPES[a.t]
+		if d.get("cave", "") == cid and d.get("boss", false):
+			if a.state == "dead":
+				return {}
+			return {"name": d.name, "hp": float(a.hp), "max": float(d.hp)}
+	return {}
 
 @rpc("authority", "reliable")
 func animal_gone(id: int) -> void:

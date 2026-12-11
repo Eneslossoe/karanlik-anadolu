@@ -26,6 +26,9 @@ const BRONZE := ["bronze_axe", "bronze_pick", "bronze_sword"]
 var outfit := "gatherer"
 var look := "m"
 var hair_seed := ""
+## Monster variants (goblins): skin and eye colour multipliers, white = human.
+var skin_tint := Color.WHITE
+var eye_tint := Color.WHITE
 const HAIR := [Color(0.16, 0.1, 0.06), Color(0.08, 0.06, 0.05), Color(0.3, 0.18, 0.09), Color(0.12, 0.08, 0.05)]
 var anim: AnimationPlayer
 var skeleton: Skeleton3D
@@ -35,6 +38,9 @@ var _state := ""
 var _oneshot := 0.0
 var _hand: BoneAttachment3D
 var _held := ""
+var _model: Node3D
+## The forward swim clip lies flat at hip height: lift it to the surface.
+const SWIM_LIFT := 0.55
 
 static func model_path(bg: String, lk: String) -> String:
 	return DIR + "%s_%s.glb" % ["female" if lk == "f" else "male", OUTFIT.get(bg, "peasant")]
@@ -49,6 +55,7 @@ func _ready() -> void:
 	var m: Node3D = load(path).instantiate()
 	m.rotation.y = PI  # glTF faces +Z, the player faces -Z
 	add_child(m)
+	_model = m
 	var hair: Color = HAIR[hash(hair_seed) % HAIR.size()]
 	for gi in m.find_children("*", "MeshInstance3D", true, false):
 		_meshes.append(gi)
@@ -60,6 +67,17 @@ func _ready() -> void:
 				var hm: BaseMaterial3D = mat.duplicate()
 				hm.albedo_color = hair
 				mi.set_surface_override_material(si, hm)
+			elif mat is BaseMaterial3D and skin_tint != Color.WHITE and mat.resource_name.contains("Superhero"):
+				var sm: BaseMaterial3D = mat.duplicate()
+				sm.albedo_color = skin_tint
+				mi.set_surface_override_material(si, sm)
+			elif mat is BaseMaterial3D and eye_tint != Color.WHITE and mat.resource_name.contains("Eye"):
+				var em: BaseMaterial3D = mat.duplicate()
+				em.albedo_color = eye_tint
+				em.emission_enabled = true
+				em.emission = eye_tint
+				em.emission_energy_multiplier = 1.5
+				mi.set_surface_override_material(si, em)
 	var sk := m.find_children("*", "Skeleton3D", true, false)
 	if not sk.is_empty():
 		skeleton = sk[0]
@@ -157,6 +175,9 @@ func animate(delta: float, speed: float, on_floor: bool, action: float, in_water
 	if action > 0.4 and _state != "action" and _state != "gather" and _oneshot <= 0.0:
 		play_oneshot("action" if _held != "" else "gather")
 	_oneshot -= delta
+	if _model:
+		var lift := SWIM_LIFT if _state == "swim" else 0.0
+		_model.position.y = move_toward(_model.position.y, lift, delta * 1.5)
 	if _oneshot > 0.0:
 		return
 	var want := "armed_idle" if _held != "" else "idle"

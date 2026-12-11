@@ -52,6 +52,7 @@ var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var hud: Node
 var animals: Animals
+var caves: Caves
 var npcs: Npcs
 
 ## Quest / village state shared by everyone (see Quests).
@@ -110,9 +111,13 @@ func _ready() -> void:
 	settlement = SettlementBuilder.new(tg)
 	add_child(settlement.build())
 	_build_backdrop()
+	# Caves first, so trees and rocks keep clear of the mouths.
+	caves = Caves.new()
+	caves.setup(self)
+	add_child(caves)
+	caves.build()
 	_gen_resources()
 	_place_loot()
-	_place_landmarks()
 	animals = Animals.new()
 	animals.setup(self)
 	add_child(animals)
@@ -320,6 +325,11 @@ func _gen_resources() -> void:
 		if t == "":
 			continue
 		var near := false
+		for cm in caves.mouths.values():
+			if Vector2(cm.p.x, cm.p.z).distance_to(Vector2(x, z)) < 22.0:
+				near = true
+		if near:
+			continue
 		var min_d := 5.0 if t.ends_with("tree") or t == "pine" else 2.5
 		for j in range(maxi(0, resources.size() - 80), resources.size()):
 			if Vector2(resources[j].p.x, resources[j].p.z).distance_to(Vector2(x, z)) < min_d:
@@ -440,21 +450,6 @@ func _place_loot() -> void:
 		w.add_child(cs)
 		add_child(w)
 
-## Mysterious dormant giants in the rocky ridge (static: models are not rigged yet).
-func _place_landmarks() -> void:
-	for e in [["cyclops", Vector2(105, -92), 2.6], ["ogre", Vector2(138, -120), -0.7]]:
-		var x: float = e[1].x
-		var z: float = e[1].y
-		var n := AssetLibrary.instance(e[0])
-		n.transform = Transform3D(Basis(Vector3.UP, e[2]), Vector3(x, tg.height_at(x, z) - 0.05, z))
-		add_child(n)
-		var sb := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		cs.shape = AssetLibrary.convex_shape(e[0], n)
-		sb.add_child(cs)
-		sb.transform = n.transform
-		add_child(sb)
-
 # ------------------------------------------------------------------ settings
 
 func _apply_settings() -> void:
@@ -510,6 +505,8 @@ func _update_ambience(delta: float) -> void:
 func _exit_ambience() -> void:
 	Sfx.stop_ambience()
 
+var _was_in_cave := false
+
 func _update_sun() -> void:
 	if sun == null:
 		return
@@ -528,6 +525,27 @@ func _update_sun() -> void:
 	env.ambient_light_energy = lerpf(0.3, 1.1, day)
 	env.background_energy_multiplier = lerpf(0.08, 1.0, day)
 	env.fog_light_color = Color(0.68, 0.7, 0.72).lerp(Color(0.85, 0.6, 0.45), warm * day).lerp(Color(0.05, 0.06, 0.09), 1.0 - day)
+	# Inside a cave hall: no sun or moon, only torches and a dim ambient.
+	var cam := get_viewport().get_camera_3d()
+	var in_cave := cam != null and Caves.cave_at(cam.global_position) != ""
+	if in_cave:
+		sun.visible = false
+		moon.visible = false
+		# Sky-sourced ambient and aerial fog would tint the hall with daylight.
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.3, 0.25, 0.21)
+		env.ambient_light_energy = 1.0
+		env.background_energy_multiplier = 0.0
+		env.fog_light_color = Color(0.02, 0.02, 0.025)
+		env.fog_aerial_perspective = 0.0
+		env.fog_density = 0.012
+		env.volumetric_fog_enabled = false
+	elif _was_in_cave:
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.fog_aerial_perspective = 0.6
+		env.fog_density = 0.0016 * 450.0 / Settings.current().view_dist
+		env.volumetric_fog_enabled = Settings.current().vol_fog
+	_was_in_cave = in_cave
 
 # ------------------------------------------------------------------ helpers
 
@@ -632,6 +650,7 @@ func _host_start(save: Dictionary) -> void:
 	inventories["s:0"] = Inventory.new(STORAGE_INV)
 	if not save.is_empty():
 		_load_save(save)
+	animals.apply_story(village.get("flags", {}))
 	pinfo[1] = _new_pinfo(Net.players[1].name, Net.players[1].background, Net.players[1].get("look", "m"))
 	inventories[inv_key(1)] = _restore_inventory(pinfo[1])
 	_spawn_player(1, pinfo[1].name, pinfo[1].background, pinfo[1].look, pinfo[1].pos, pinfo[1].stats)
@@ -641,6 +660,61 @@ func _host_start(save: Dictionary) -> void:
 	_send_skills(1)
 	if save.is_empty():
 		Game.toast("Terk edilmiş bir yerleşimde uyandın. Hayatta kal.")
+		if hud and hud.has_method("show_story") and not Game.automation():
+			hud.show_story("Karanlık Anadolu", INTRO, "Hayatta kal")
+
+const INTRO := [
+	"MÖ 1200. Hatti'nin büyük başkenti yandı, kervan yolları kesildi. Kıtlık ve karanlık Anadolu'nun üstüne çöktü.",
+	"Dağlardan gelen gök gürültüsü değil: eski masallardaki tek gözlü dev, Tepegöz, Kara Mağara'da uyandı. Goblinler ve tekgözler onun karanlığıyla birlikte çoğalıyor.",
+	"Terk edilmiş bir yerleşimde, elinde hiçbir şey olmadan uyandın. Batıdaki göçer obasını bul, hayatta kal, köyünü kur... ve bu karanlığı bitir.",
+]
+const ENDING := [
+	"Tepegöz'ün tek gözü söndü. Kara Mağara'nın derinliklerinden yükselen çığlık dağlarda yankılandı ve sustu.",
+	"Goblinler ormanlara dağıldı, tekgözler kayalıklardan çekildi. Göçerler ateşlerinin başında senin adını anıyor.",
+	"Karanlık Anadolu'dan kalktı. Hikâye burada biter, ama köyün yaşamaya devam ediyor.",
+]
+
+## Host: a boss died. Opens the next cave, tells everyone, ends the story.
+func _on_boss_killed(type: String) -> void:
+	var d: Dictionary = Animals.TYPES[type]
+	var cid: String = d.cave
+	var flag: String = Caves.CAVES[cid].flag
+	village.flags[flag] = true
+	if type == "tepegoz":
+		village.flags["ended"] = true
+		var days := int(village.get("day", 0))
+		var kills := 0
+		for k in village.get("kills", {}):
+			kills += int(village.kills[k])
+		_bcast("story_ending", [days, kills])
+	else:
+		var have := 0
+		for f in Caves.CAVES.kara.needs:
+			if village.flags.get(f, false):
+				have += 1
+		_bcast("story_banner", [tr("%s yenildi!") % tr(d.name), tr("Mühür alındı (%d/2).") % have])
+
+@rpc("authority", "reliable")
+func story_banner(title: String, sub: String) -> void:
+	if hud and hud.has_method("show_banner"):
+		hud.show_banner(title, sub)
+
+@rpc("authority", "reliable")
+func story_ending(days: int, kills: int) -> void:
+	if hud and hud.has_method("show_story"):
+		var lines: Array = ENDING.duplicate()
+		lines.append(tr("Hayatta kalınan gün: %d   •   Yenilen düşman: %d") % [days, kills])
+		lines.append(tr("Yapım: Karanlık Anadolu ekibi. Modeller: Quaternius, Kenney (CC0), Tripo. Müzik ve sesler: OpenGameArt (CC0)."))
+		hud.show_story("Son", lines, "Oynamaya devam et")
+	Sfx.play("fire_ignite")
+
+## Local: boss of the cave the camera is in, for the HUD bar.
+func boss_view() -> Dictionary:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return {}
+	var cid := Caves.cave_at(cam.global_position)
+	return {} if cid == "" else animals.boss_view(cid)
 
 func _new_pinfo(pname: String, bg: String, look := "m") -> Dictionary:
 	var spawn_i := pinfo.size() % settlement.spawn_points.size()
@@ -880,6 +954,13 @@ func _prompt_raw(kind: String, ref: int) -> String:
 			return tr("Yatak — Doğma noktası yap [E]")
 		"animal":
 			return animal_prompt(ref)
+		"cave":
+			var cid: String = Caves.ORDER[ref]
+			if caves.is_open(cid):
+				return tr("%s — Gir [E]") % tr(Caves.CAVES[cid].name)
+			return tr("%s — Mühürlü") % tr(Caves.CAVES[cid].name)
+		"cave_exit":
+			return tr("Mağaradan çık [E]")
 		"npc":
 			var id := npcs.person(ref)
 			return tr("%s — Konuş [E]") % tr(Quests.PEOPLE[id].name) if id != "" else ""
@@ -926,6 +1007,31 @@ func local_interact(kind: String, ref: int) -> void:
 				hud.open_storage("s:0")
 		"bed":
 			_to_server("request_set_spawn", [-1])
+		"cave":
+			var cid: String = Caves.ORDER[ref]
+			if not caves.is_open(cid):
+				Game.toast("Kapı mühürlü. İki mühür gerekli: Goblin Reisi ve Dev.")
+			else:
+				_enter_cave(cid)
+		"cave_exit":
+			_leave_cave(Caves.ORDER[ref])
+
+func _enter_cave(cid: String) -> void:
+	var me: Player = Game.local_player
+	if me == null:
+		return
+	me.teleport(Caves.hall_spawn(cid), PI * 0.0)
+	Game.toast(Caves.CAVES[cid].name)
+	if hud and hud.has_method("show_banner"):
+		hud.show_banner(tr(Caves.CAVES[cid].name), tr(Caves.CAVES[cid].text))
+
+func _leave_cave(cid: String) -> void:
+	var me: Player = Game.local_player
+	if me == null:
+		return
+	var m: Dictionary = caves.mouths[cid]
+	me.teleport(caves.mouth_exit(cid), float(m.yaw) + PI)
+	chunks.force_load_around(me.global_position)
 
 func drink_water() -> void:
 	if Game.local_player:
@@ -1278,15 +1384,18 @@ func request_use(item: String) -> void:
 		inv.add(d.returns, 1)
 	_send_inv(inv_key(peer))
 	var sick := float(d.get("sick", 0.0))
+	var heal := float(d.get("heal", 0.0))
 	if peer == Game.my_id():
-		apply_consumable(d.food, d.water, sick)
+		apply_consumable(d.food, d.water, sick, heal)
 	else:
-		apply_consumable.rpc_id(peer, d.food, d.water, sick)
+		apply_consumable.rpc_id(peer, d.food, d.water, sick, heal)
 
 @rpc("authority", "reliable")
-func apply_consumable(food: float, water: float, sick := 0.0) -> void:
+func apply_consumable(food: float, water: float, sick := 0.0, heal := 0.0) -> void:
 	if Game.local_player:
 		Game.local_player.eat(food, water)
+		if heal > 0.0:
+			Game.local_player.stats.health = minf(100.0, Game.local_player.stats.health + heal)
 		Sfx.play("eat")
 		if sick > 0.0:
 			Game.local_player.damage(sick, "Çiğ et midene dokundu.")
@@ -1707,6 +1816,10 @@ func on_kill(attacker: int, type: String) -> void:
 	village.kills = k
 	if type == "bandit":
 		village.rep = int(village.get("rep", 0)) + 2
+	if type in ["goblin", "cyclops"]:
+		village.rep = int(village.get("rep", 0)) + (1 if type == "goblin" else 4)
+	if Animals.TYPES[type].get("boss", false):
+		_on_boss_killed(type)
 	_bcast("set_village", [village])
 
 @rpc("authority", "reliable")

@@ -10,6 +10,9 @@ MÖ 1200, Hitit çöküşü sonrası Anadolu. 1–4 oyunculu, açık dünya, co-
 
 **v0.4 (yerleşim ve köy):** batıda bir göçer obası; obabaşı, tüccar, avcı, çömlekçi ve işçilerden görev, takas ve köye katılım; kendi köyün (kerpiç ev, çit, taş duvar, kafes tuzak), köylülerin ortak depoya çalışması ve yiyecek ihtiyacı; gece haydut baskınları; kamp ateşi envanteri (odun yakıt, çiğ et kendiliğinden pişer); sürükle-bırak envanter ve hızlı çubuk; tunç balta/kazma/kılıç; devrilen ağaçlar ve parçalanan kayalar; eğimde oturan, içinden geçilemeyen yapılar; 768 m harita; Kenney RPG dokuları ve Cinzel/Alegreya yazı tipleriyle yeni arayüz; Android'de tam ekran.
 
+**v0.5 (hikâye ve boss'lar):** Tepegöz hikâyesi: 12 ana görev, giriş ve bitiş sahnesi (son boss'u yenince hikâye biter, oyun devam eder). Goblinler ve tekgözler; üç boss mağarası (Cin İni → Goblin Reisi, Dev'in Mağarası → Dev, Kara Mağara → Tepegöz; son mağara iki mühürle açılır), boss can çubuğu, pusulada görev mağarası. Zorluk seçimi (Kolay/Normal/Zor), daha sert düşmanlar, gece ve yüzme dayanıklılık bedeli, boğulma. Şifalı merhem. Nehirde yüzme ve sığ suda yürüme, gerçekçi nehir yatağı (çakıl, kaya, saz). İç içe görünen karakter bacakları düzeltildi. Play Store için Gradle derlemesi (hedef SDK 35, AAB).
+
+- Play Store yayın rehberi: [docs/PLAY_STORE.md](docs/PLAY_STORE.md)
 - Kurulum, kontroller, testler: [docs/SETUP_TEST.md](docs/SETUP_TEST.md)
 - Asset kaynakları ve lisanslar: [docs/ASSETS.md](docs/ASSETS.md)
 - Eksikler: [docs/TODO.md](docs/TODO.md)

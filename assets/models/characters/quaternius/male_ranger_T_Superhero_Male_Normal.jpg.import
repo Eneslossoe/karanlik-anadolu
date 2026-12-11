@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c83xkohhka2t5"
-path="res://.godot/imported/male_ranger_T_Superhero_Male_Normal.jpg-07f63bed8d2b15570d047d9e3d832df3.ctex"
+path.s3tc="res://.godot/imported/male_ranger_T_Superhero_Male_Normal.jpg-07f63bed8d2b15570d047d9e3d832df3.s3tc.ctex"
+path.etc2="res://.godot/imported/male_ranger_T_Superhero_Male_Normal.jpg-07f63bed8d2b15570d047d9e3d832df3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "bb95101cd4be0ad0b7d717ac30ecb0ff"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/male_ranger_T_Superhero_Male_Normal.jpg"
-dest_files=["res://.godot/imported/male_ranger_T_Superhero_Male_Normal.jpg-07f63bed8d2b15570d047d9e3d832df3.ctex"]
+dest_files=["res://.godot/imported/male_ranger_T_Superhero_Male_Normal.jpg-07f63bed8d2b15570d047d9e3d832df3.s3tc.ctex", "res://.godot/imported/male_ranger_T_Superhero_Male_Normal.jpg-07f63bed8d2b15570d047d9e3d832df3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

@@ -35,7 +35,16 @@ void fragment() {
 	col = mix(c_dirt, col, smoothstep(20.0, 34.0, ds + (mid - 0.5) * 14.0));
 	float bank = 1.0 - smoothstep(water_level + 0.5, water_level + 1.3, wpos.y + (mid - 0.5) * 0.6);
 	col = mix(col, c_sand, bank);
-	col = mix(col, c_sand * 0.7, 1.0 - smoothstep(water_level - 0.4, water_level + 0.1, wpos.y));
+	// Wet strip at the waterline, then a gravel / silt river bed that darkens with depth.
+	float wet = 1.0 - smoothstep(water_level - 0.05, water_level + 0.35, wpos.y);
+	col = mix(col, col * 0.72, wet);
+	float under = 1.0 - smoothstep(water_level - 0.4, water_level, wpos.y);
+	float gravel = texture(detail_tex, wpos.xz * 0.35).r;
+	vec3 bed = mix(vec3(0.46, 0.43, 0.36), vec3(0.62, 0.58, 0.47), smoothstep(0.35, 0.65, gravel));
+	bed = mix(bed, vec3(0.32, 0.36, 0.26), smoothstep(0.55, 0.75, mid) * 0.6);  // algae patches
+	float deep = smoothstep(water_level - 0.5, water_level - 2.2, wpos.y);
+	bed *= 1.0 - deep * 0.45;
+	col = mix(col, bed, under);
 	float rockmix = smoothstep(0.24, 0.32, slope + (mid - 0.5) * 0.1);
 	col = mix(col, c_rock * (0.92 + 0.12 * mid), rockmix);
 	col *= 0.94 + 0.12 * texture(detail_tex, wpos.xz * 0.05).r;

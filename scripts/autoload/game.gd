@@ -26,6 +26,13 @@ func toast(text: String, args := []) -> void:
 		t = t % a
 	notify.emit(t)
 
+## True when the game runs a test or screenshot mode (no story popups).
+func automation() -> bool:
+	for a in user_args():
+		if a in ["--smoke", "--shots", "--ui-shots", "--fx-shots", "--mp-client", "--icons", "--menu-shots"]:
+			return true
+	return false
+
 func user_args() -> PackedStringArray:
 	return OS.get_cmdline_user_args()
 

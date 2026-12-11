@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://5lwg8ww1i5by"
-path="res://.godot/imported/male_peasant_T_Superhero_Male_Roughness.jpg-f7da489d544f386bbfb28bf9667990bd.ctex"
+path.s3tc="res://.godot/imported/male_peasant_T_Superhero_Male_Roughness.jpg-f7da489d544f386bbfb28bf9667990bd.s3tc.ctex"
+path.etc2="res://.godot/imported/male_peasant_T_Superhero_Male_Roughness.jpg-f7da489d544f386bbfb28bf9667990bd.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2169d30c41231b3b1c604cf7b9fb8bf8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/male_peasant_T_Superhero_Male_Roughness.jpg"
-dest_files=["res://.godot/imported/male_peasant_T_Superhero_Male_Roughness.jpg-f7da489d544f386bbfb28bf9667990bd.ctex"]
+dest_files=["res://.godot/imported/male_peasant_T_Superhero_Male_Roughness.jpg-f7da489d544f386bbfb28bf9667990bd.s3tc.ctex", "res://.godot/imported/male_peasant_T_Superhero_Male_Roughness.jpg-f7da489d544f386bbfb28bf9667990bd.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

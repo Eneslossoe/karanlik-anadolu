@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://o83irfoaggu6"
-path="res://.godot/imported/mushroom_ORM_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-cd2c253f3bd349d71ef5872dd8b981c3.ctex"
+path.s3tc="res://.godot/imported/mushroom_ORM_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-cd2c253f3bd349d71ef5872dd8b981c3.s3tc.ctex"
+path.etc2="res://.godot/imported/mushroom_ORM_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-cd2c253f3bd349d71ef5872dd8b981c3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9225c7c515f509bd27d92dcf4d6890f1"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/user/mushroom_ORM_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg"
-dest_files=["res://.godot/imported/mushroom_ORM_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-cd2c253f3bd349d71ef5872dd8b981c3.ctex"]
+dest_files=["res://.godot/imported/mushroom_ORM_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-cd2c253f3bd349d71ef5872dd8b981c3.s3tc.ctex", "res://.godot/imported/mushroom_ORM_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-cd2c253f3bd349d71ef5872dd8b981c3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

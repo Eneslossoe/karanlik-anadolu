@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmtp4rs1v8wva"
-path="res://.godot/imported/female_peasant_T_Superhero_Female_Normal.jpg-c413bb4a647164f2527cf0f8a25148fc.ctex"
+path.s3tc="res://.godot/imported/female_peasant_T_Superhero_Female_Normal.jpg-c413bb4a647164f2527cf0f8a25148fc.s3tc.ctex"
+path.etc2="res://.godot/imported/female_peasant_T_Superhero_Female_Normal.jpg-c413bb4a647164f2527cf0f8a25148fc.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0130603ee676d37849c05f004fdec159"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/female_peasant_T_Superhero_Female_Normal.jpg"
-dest_files=["res://.godot/imported/female_peasant_T_Superhero_Female_Normal.jpg-c413bb4a647164f2527cf0f8a25148fc.ctex"]
+dest_files=["res://.godot/imported/female_peasant_T_Superhero_Female_Normal.jpg-c413bb4a647164f2527cf0f8a25148fc.s3tc.ctex", "res://.godot/imported/female_peasant_T_Superhero_Female_Normal.jpg-c413bb4a647164f2527cf0f8a25148fc.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

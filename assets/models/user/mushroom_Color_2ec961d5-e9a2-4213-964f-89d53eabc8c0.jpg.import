@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://blootdopit1ga"
-path="res://.godot/imported/mushroom_Color_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-65087c84548d81ab5ec03c19193f23a8.ctex"
+path.s3tc="res://.godot/imported/mushroom_Color_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-65087c84548d81ab5ec03c19193f23a8.s3tc.ctex"
+path.etc2="res://.godot/imported/mushroom_Color_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-65087c84548d81ab5ec03c19193f23a8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "51f02f4a5829a6b7010bfb47459eb176"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/user/mushroom_Color_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg"
-dest_files=["res://.godot/imported/mushroom_Color_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-65087c84548d81ab5ec03c19193f23a8.ctex"]
+dest_files=["res://.godot/imported/mushroom_Color_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-65087c84548d81ab5ec03c19193f23a8.s3tc.ctex", "res://.godot/imported/mushroom_Color_2ec961d5-e9a2-4213-964f-89d53eabc8c0.jpg-65087c84548d81ab5ec03c19193f23a8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

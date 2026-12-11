@@ -2,7 +2,9 @@
 
 Prototipte **olmayanlar** ya da yarım kalanlar:
 
-- **Düşmanlar:** ogre ve tepegöz rig'siz, sabit modeller (nirengi noktası). Saldıran canlılar yaban domuzu ve geceleri kurt.
+- **Düşmanlar (v0.5):** goblin, tekgöz ve 3 boss (Goblin Reisi, Dev, Tepegöz) var. Goblinler oyuncu modelinin boyanmış hâli; kendi goblin modeli yok. Boss'ların özel saldırı desenleri basit (yakın vuruş + her 3. vuruşta alan ezmesi, %35 can altında öfke). Yol bulma yok: mağara salonları düz zemin.
+- **Mağaralar:** salonlar haritanın dışında ayrı bir alan (giriş ışınlanma ile). Mağara içi keşif / labirent yok, tek salon.
+- **Boss müziği ve kükreme sesi:** ayrı müzik yok; vuruş sesleri ortak.
 - **Yay:** ok anında isabet eder (balistik yok), oklar yerden geri toplanmaz.
 - **Hayvanlar:** koyun ve domuz modellerinde yürüme animasyonu yok (kayarak hareket ediyorlar). Evcilleştirme, binme, balıkçılık, tarım yok.
 - **Oyuncu dövüşü:** blok/kaçınma tuşa bağlı değil. Oyuncular birbirine hasar vermiyor.
@@ -17,5 +19,5 @@ Prototipte **olmayanlar** ya da yarım kalanlar:
 - **Kalıntılar:** Quaternius Ancient Ruins paketi indirilemedi. Hitit/Anadolu'ya özgü mimari (kerpiç, düz dam, aslanlı kapı) yok.
 - **Kuyu:** Meshy modeli; Quaternius stiline tam uymuyor. **Kamp ateşi** kütük ve alevleri yer tutucu.
 - **Derleme boyutu büyük:** kullanılmayan Quaternius modelleri de pakete giriyor. Export filtresiyle küçültülmeli.
-- **Gerçek cihaz testi yapılmadı:** Android performansı ve dokunmatik his ölçülmedi. Windows sürümü Windows'ta çalıştırılmadı.
+- **Gerçek cihaz testi yapılmadı:** Android performansı ve dokunmatik his ölçülmedi. Windows sürümü Windows'ta çalıştırılmadı. Android'de durum çubuğunu gizleme kodu (immersive) cihazda denenmedi.
 - **Ses:** kurt için ayrı ses yok.

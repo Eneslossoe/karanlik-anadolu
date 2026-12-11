@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvvntovxehc88"
-path="res://.godot/imported/cypress_tree_Image_0.jpg-ae9d75fcf2a20f9cea0bf77442a65e4a.ctex"
+path.s3tc="res://.godot/imported/cypress_tree_Image_0.jpg-ae9d75fcf2a20f9cea0bf77442a65e4a.s3tc.ctex"
+path.etc2="res://.godot/imported/cypress_tree_Image_0.jpg-ae9d75fcf2a20f9cea0bf77442a65e4a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "fc6c4612810a3d693889df64551c36b7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/meshy/cypress_tree_Image_0.jpg"
-dest_files=["res://.godot/imported/cypress_tree_Image_0.jpg-ae9d75fcf2a20f9cea0bf77442a65e4a.ctex"]
+dest_files=["res://.godot/imported/cypress_tree_Image_0.jpg-ae9d75fcf2a20f9cea0bf77442a65e4a.s3tc.ctex", "res://.godot/imported/cypress_tree_Image_0.jpg-ae9d75fcf2a20f9cea0bf77442a65e4a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

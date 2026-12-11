@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dirb4xwhx2mrc"
-path="res://.godot/imported/olive_tree_Image_0.jpg-806b9699b57ee956d7c7b47f1f610768.ctex"
+path.s3tc="res://.godot/imported/olive_tree_Image_0.jpg-806b9699b57ee956d7c7b47f1f610768.s3tc.ctex"
+path.etc2="res://.godot/imported/olive_tree_Image_0.jpg-806b9699b57ee956d7c7b47f1f610768.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d3dd1fb5bb1c81c59399f5a4deffb11b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/meshy/olive_tree_Image_0.jpg"
-dest_files=["res://.godot/imported/olive_tree_Image_0.jpg-806b9699b57ee956d7c7b47f1f610768.ctex"]
+dest_files=["res://.godot/imported/olive_tree_Image_0.jpg-806b9699b57ee956d7c7b47f1f610768.s3tc.ctex", "res://.godot/imported/olive_tree_Image_0.jpg-806b9699b57ee956d7c7b47f1f610768.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

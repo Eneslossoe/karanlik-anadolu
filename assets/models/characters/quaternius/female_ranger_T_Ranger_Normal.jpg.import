@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cuqh4i8y2074u"
-path="res://.godot/imported/female_ranger_T_Ranger_Normal.jpg-f43782a0c433cb634a410d35c7915b1c.ctex"
+path.s3tc="res://.godot/imported/female_ranger_T_Ranger_Normal.jpg-f43782a0c433cb634a410d35c7915b1c.s3tc.ctex"
+path.etc2="res://.godot/imported/female_ranger_T_Ranger_Normal.jpg-f43782a0c433cb634a410d35c7915b1c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "505637bb31cf239989bf449ecd9e1d96"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/female_ranger_T_Ranger_Normal.jpg"
-dest_files=["res://.godot/imported/female_ranger_T_Ranger_Normal.jpg-f43782a0c433cb634a410d35c7915b1c.ctex"]
+dest_files=["res://.godot/imported/female_ranger_T_Ranger_Normal.jpg-f43782a0c433cb634a410d35c7915b1c.s3tc.ctex", "res://.godot/imported/female_ranger_T_Ranger_Normal.jpg-f43782a0c433cb634a410d35c7915b1c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

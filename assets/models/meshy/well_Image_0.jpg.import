@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8w6mk8sos3tf"
-path="res://.godot/imported/well_Image_0.jpg-bbefa75595d83c28ae68bb1f776a0e90.ctex"
+path.s3tc="res://.godot/imported/well_Image_0.jpg-bbefa75595d83c28ae68bb1f776a0e90.s3tc.ctex"
+path.etc2="res://.godot/imported/well_Image_0.jpg-bbefa75595d83c28ae68bb1f776a0e90.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4a5f148b6eaae2cbe050915568176122"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/meshy/well_Image_0.jpg"
-dest_files=["res://.godot/imported/well_Image_0.jpg-bbefa75595d83c28ae68bb1f776a0e90.ctex"]
+dest_files=["res://.godot/imported/well_Image_0.jpg-bbefa75595d83c28ae68bb1f776a0e90.s3tc.ctex", "res://.godot/imported/well_Image_0.jpg-bbefa75595d83c28ae68bb1f776a0e90.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

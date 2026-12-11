@@ -35,6 +35,8 @@ const ITEMS := {
 		"tool": "pick", "tier": 2},
 	"bronze_sword": {"name": "Tunç Kılıç",  "stack": 1, "color": Color(0.85, 0.6, 0.3),
 		"weapon": 34.0, "reach": 2.3},
+	"salve":      {"name": "Şifalı Merhem", "stack": 10, "color": Color(0.45, 0.6, 0.35),
+		"food": 0.0, "water": 0.0, "heal": 40.0},
 	"hide":       {"name": "Post",          "stack": 20, "color": Color(0.6, 0.5, 0.35)},
 	"wool":       {"name": "Yün",           "stack": 30, "color": Color(0.9, 0.88, 0.8)},
 }
@@ -49,6 +51,7 @@ const RECIPES := {
 	"bow":        {"cost": {"wood": 3, "fiber": 5, "hide": 1}, "out": 1, "skill": "crafting"},
 	"arrow":      {"cost": {"wood": 1, "stone": 1, "fiber": 1}, "out": 5, "skill": "crafting"},
 	"cooked_meat": {"cost": {"raw_meat": 1, "wood": 1}, "out": 1, "skill": "crafting", "needs": "fire"},
+	"salve":      {"cost": {"berries": 3, "mushroom": 1, "fiber": 2}, "out": 1, "skill": "crafting", "needs": "fire"},
 }
 
 ## Placeable structures. "model" is an AssetLibrary id (or a Buildings
@@ -98,6 +101,8 @@ func describe(id: String) -> Array:
 		out.append(tr("Açlık +%d") % int(d.food))
 	if d.get("water", 0.0) > 0.0:
 		out.append(tr("Susuzluk +%d") % int(d.water))
+	if d.has("heal"):
+		out.append(tr("Sağlık +%d") % int(d.heal))
 	if d.has("sick"):
 		out.append(tr("Mideyi bozar (-%d sağlık)") % int(d.sick))
 	var mult := 3 if int(d.get("tier", 1)) >= 2 else 2

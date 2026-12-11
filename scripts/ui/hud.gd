@@ -106,6 +106,7 @@ class StatIcon extends Control:
 
 class Compass extends Control:
 	var markers := []           ## [world position, color, label]
+	var extra := []             ## same, rebuilt by the HUD (quest targets)
 	func _process(_d: float) -> void:
 		queue_redraw()
 	func _draw() -> void:
@@ -137,7 +138,7 @@ class Compass extends Control:
 					Color(col, 0.35 + 0.65 * fade))
 			else:
 				draw_line(Vector2(x, h * 0.32), Vector2(x, h * 0.68), Color(UiTheme.TEXT_DIM, 0.6 * fade), 1.5)
-		for m in markers:
+		for m in markers + extra:
 			var d: Vector3 = m[0] - cam.global_position
 			var rel := wrapf(atan2(d.x, -d.z) - heading, -PI, PI)
 			var x := w * 0.5 + clampf(rel / (fov * 0.5), -1.0, 1.0) * (w * 0.5 - 18)
@@ -183,6 +184,7 @@ func _ready() -> void:
 	_build_stats()
 	_build_top()
 	_build_bottom()
+	_build_boss_bar()
 	_build_windows()
 	Game.notify.connect(_toast)
 	Game.item_gained.connect(_on_gain)
@@ -536,6 +538,127 @@ func _on_player_down(cause: String) -> void:
 	tw.tween_interval(1.8)
 	tw.tween_property(c, "modulate:a", 0.0, 1.2)
 	tw.tween_callback(c.queue_free)
+
+# ------------------------------------------------------------------ story
+
+## Cinematic title in the upper third (cave names, chapter titles).
+var _banner_busy := false
+var _banner_queue := []
+
+## Big centred title card. Banners that arrive while one is showing wait their turn.
+func show_banner(title: String, sub := "") -> void:
+	if _banner_busy:
+		if _banner_queue.size() < 4:
+			_banner_queue.append([title, sub])
+		return
+	_banner_busy = true
+	var v := VBoxContainer.new()
+	v.anchor_left = 0.0
+	v.anchor_right = 1.0
+	v.anchor_top = 0.3
+	v.anchor_bottom = 0.3
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 4)
+	root.add_child(v)
+	var t := UiTheme.title(title, 46)
+	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiTheme.outlined(t, 46)
+	v.add_child(t)
+	if sub != "":
+		var l := Label.new()
+		l.text = sub
+		l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiTheme.outlined(l, 22)
+		v.add_child(l)
+	v.modulate.a = 0.0
+	var tw := v.create_tween()
+	tw.tween_property(v, "modulate:a", 1.0, 0.8)
+	tw.tween_interval(3.2)
+	tw.tween_property(v, "modulate:a", 0.0, 1.2)
+	tw.tween_callback(v.queue_free)
+	tw.tween_callback(_next_banner)
+
+func _next_banner() -> void:
+	_banner_busy = false
+	if not _banner_queue.is_empty():
+		var b: Array = _banner_queue.pop_front()
+		show_banner(b[0], b[1])
+
+## Parchment card with a story text and one button (intro, ending).
+func show_story(title: String, paragraphs: Array, button: String, on_close := Callable()) -> void:
+	var dim2 := ColorRect.new()
+	dim2.color = Color(0, 0, 0, 0.78)
+	dim2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim2)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UiTheme.card_box(30))
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	card.custom_minimum_size = Vector2(760 if UiTheme.touch() else 680, 0)
+	dim2.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	card.add_child(v)
+	var t := UiTheme.title(tr(title), 38)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	for ptext in paragraphs:
+		var l := Label.new()
+		l.text = tr(ptext)
+		l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(620, 0)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	var b := UiTheme.button(button, func():
+		dim2.queue_free()
+		Game.ui_blocking = any_open()
+		_update_mouse()
+		if on_close.is_valid():
+			on_close.call(), "", true)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.custom_minimum_size = Vector2(240, 0)
+	v.add_child(b)
+	Game.ui_blocking = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	dim2.modulate.a = 0.0
+	dim2.create_tween().tween_property(dim2, "modulate:a", 1.0, 0.6)
+
+var boss_box: VBoxContainer
+var boss_name: Label
+var boss_bar: TextureProgressBar
+
+func _build_boss_bar() -> void:
+	boss_box = VBoxContainer.new()
+	boss_box.anchor_left = 0.5
+	boss_box.anchor_right = 0.5
+	boss_box.anchor_top = 0.0
+	boss_box.offset_top = 112
+	boss_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_box.add_theme_constant_override("separation", 2)
+	boss_box.visible = false
+	hud_layer.add_child(boss_box)
+	boss_name = UiTheme.title("", 26)
+	boss_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiTheme.outlined(boss_name, 26)
+	boss_box.add_child(boss_name)
+	boss_bar = _bar(Color(0.78, 0.16, 0.12), Vector2(520, 20))
+	boss_box.add_child(boss_bar)
+
+func _update_boss_bar() -> void:
+	if boss_box == null or Game.world == null:
+		return
+	var b: Dictionary = Game.world.boss_view()
+	boss_box.visible = not b.is_empty()
+	if boss_box.visible:
+		boss_name.text = tr(b.name)
+		boss_bar.max_value = b.max
+		boss_bar.value = b.hp
 
 # ------------------------------------------------------------------ feed
 
@@ -1309,6 +1432,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	var p: Player = Game.local_player
 	var w: World = Game.world
+	_update_boss_bar()
 	if p and is_instance_valid(p):
 		for k in stat_rows:
 			var v: float = p.stats[k]
@@ -1373,6 +1497,13 @@ func _process(delta: float) -> void:
 				lines = [tr("Hazır! Obabaşına dön.")]
 			goal_lines.text = "  ·  ".join(lines)
 			goal_lines.visible = true
+		# The cave the current main quest sends the player to.
+		compass.extra = []
+		if not q.is_empty() and w.caves != null:
+			var kills: Dictionary = q.get("need", {}).get("kills", {})
+			for cid in Caves.ORDER:
+				if kills.has(Caves.CAVES[cid].boss) and w.caves.mouths.has(cid):
+					compass.extra.append([w.caves.mouths[cid].p, Color(0.85, 0.3, 0.9), "cave"])
 		var vc: Variant = w.village_center()
 		if vc != null and compass.markers.size() < 3:
 			compass.markers.append([vc, UiTheme.GOOD, "village"])

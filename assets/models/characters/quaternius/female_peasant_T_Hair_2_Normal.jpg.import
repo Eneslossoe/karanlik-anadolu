@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ba3sl8sf2h6iy"
-path="res://.godot/imported/female_peasant_T_Hair_2_Normal.jpg-e187367e1dcf181716bdbf3db383dd05.ctex"
+path.s3tc="res://.godot/imported/female_peasant_T_Hair_2_Normal.jpg-e187367e1dcf181716bdbf3db383dd05.s3tc.ctex"
+path.etc2="res://.godot/imported/female_peasant_T_Hair_2_Normal.jpg-e187367e1dcf181716bdbf3db383dd05.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "be3484041ce17b288c92b1ba93d82301"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/quaternius/female_peasant_T_Hair_2_Normal.jpg"
-dest_files=["res://.godot/imported/female_peasant_T_Hair_2_Normal.jpg-e187367e1dcf181716bdbf3db383dd05.ctex"]
+dest_files=["res://.godot/imported/female_peasant_T_Hair_2_Normal.jpg-e187367e1dcf181716bdbf3db383dd05.s3tc.ctex", "res://.godot/imported/female_peasant_T_Hair_2_Normal.jpg-e187367e1dcf181716bdbf3db383dd05.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

@@ -22,6 +22,9 @@ const MODELS := {
 	"mushroom": "res://assets/models/user/mushroom.glb",
 	"ogre": "res://assets/models/user/ogre.glb",
 	"cyclops": "res://assets/models/user/cyclops.glb",
+	# The same models rigged and animated (Tripo auto-rig + preset motions).
+	"cyclops_rig": "res://assets/models/monsters/cyclops.glb",
+	"ogre_rig": "res://assets/models/monsters/ogre.glb",
 }
 
 const QUATERNIUS := "res://assets/models/quaternius/nature/%s.gltf"

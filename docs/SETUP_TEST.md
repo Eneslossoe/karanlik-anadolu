@@ -6,16 +6,17 @@
 
 ## Hazır derlemeler (`build/`, git'e eklenmez)
 - `build/windows/KaranlikAnadolu.exe`: Windows x86_64, PCK gömülü, tek dosya.
-- `build/android/KaranlikAnadolu.apk`: arm64-v8a, minSdk 21, **test anahtarıyla imzalı** (Android debug sertifikası). Mağaza için kendi anahtarınızla yeniden dışa aktarın.
+- `build/android/KaranlikAnadolu.apk`: arm64-v8a, minSdk 24, hedef SDK 35, Gradle derlemesi, paket `com.karanlikanadolu.game`, **test anahtarıyla imzalı** (Android debug sertifikası). Mağaza için kendi anahtarınızla yeniden dışa aktarın.
 
 ## Kendiniz derlemek için
 1. Godot'da Editor → Manage Export Templates → 4.4.1 şablonlarını indirin.
-2. Android için Editor Settings → Export → Android: SDK yolu (platform-tools, build-tools 34, platforms;android-34) ve JDK 17+ yolu.
+2. Android için Editor Settings → Export → Android: SDK yolu (platform-tools, build-tools 35, platforms;android-35) ve JDK 17+ yolu. Project → Install Android Build Template (ya da `android_source.zip`'i `android/build/` içine açın; bu klasör git'e eklenmez).
 3. Release anahtarı ortam değişkenleriyle verilebilir:
    `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `GODOT_ANDROID_KEYSTORE_RELEASE_USER`, `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`.
 4. Komut satırından:
    `godot --headless --path . --export-release "Windows Desktop" build/windows/KaranlikAnadolu.exe`
    `godot --headless --path . --export-release "Android" build/android/KaranlikAnadolu.apk`
+   `godot --headless --path . --export-release "Android Play Store" build/android/KaranlikAnadolu.aab` (Play Store, ayrıntılar `docs/PLAY_STORE.md`)
 
 ## Ana menü (lobi)
 - **Yeni Oyun:** dünya adı, karakter adı, görünüm (erkek/kadın) ve geçmiş seçilir. Tek oyunculu başlar.
@@ -63,8 +64,8 @@ Yaban koyunu, yaban domuzu, yaban sığırı ve yaban atı sürü hâlinde dola�
 
 ## Otomatik testler
 ```
-# Tek oyunculu duman testi (35 kontrol: dünya, toplama, üretim, yeme, inşa, avlanma/kesme/pişirme, depo,
-# sürükle-bırak, ateşte pişirme, oba görevi, takas, kilitli/açık ev, tuzak, baskın, kayıt/yükleme)
+# Tek oyunculu duman testi (44 kontrol: dünya, toplama, üretim, yeme, inşa, avlanma/kesme/pişirme, depo,
+# sürükle-bırak, ateşte pişirme, oba görevi, takas, kilitli/açık ev, tuzak, baskın, goblinler, mağara giriş/çıkış, üç boss ve hikâye sonu, kayıt/yükleme)
 godot --headless --path . -- --smoke --no-hud
 
 # 1 host + 3 istemci, headless (GODOT ve LOG_DIR ortam değişkenleri)
