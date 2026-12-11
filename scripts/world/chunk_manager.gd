@@ -148,8 +148,13 @@ func _unload(k: Vector2i) -> void:
 		ch.grass = null
 
 ## Creates/removes the interactive node for a resource after a state change.
+func resource_node(id: int) -> Node3D:
+	var ch: Dictionary = chunks[chunk_of(world.resources[id].p)]
+	return ch.res.get(id)
+
 func refresh_resource(id: int) -> void:
 	var r: Dictionary = world.resources[id]
+	var fx: bool = world.take_resource_fx(id)
 	var k := chunk_of(r.p)
 	var ch: Dictionary = chunks[k]
 	if ch.high == null:
@@ -159,7 +164,10 @@ func refresh_resource(id: int) -> void:
 		ch.res[id] = world.make_resource_node(id)
 		add_child(ch.res[id])
 	elif not alive and ch.res.has(id):
-		ch.res[id].queue_free()
+		if fx:
+			Fx.destroy(ch.res[id], r.t)
+		else:
+			ch.res[id].queue_free()
 		ch.res.erase(id)
 
 func _far_mesh(model: String) -> Array:

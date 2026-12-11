@@ -29,6 +29,13 @@ const SPECS := {
 	"campfire": ["campfire", Vector3(0, 20, 0), 1.0],
 	"shelter": ["shelter", Vector3(0, 30, 0), 1.0],
 	"storage": ["storage", Vector3(0, 30, 0), 1.0],
+	"bronze_axe": ["wb:Axe_Small", Vector3(0, 90, -40), 1.0],
+	"bronze_pick": ["wb:Hammer_Small", Vector3(0, 90, -40), 1.0],
+	"bronze_sword": ["wb:Sword", Vector3(0, 90, -45), 1.0],
+	"trap": ["Cage_Small", Vector3(0, 30, 0), 1.0],
+	"house": ["b:house", Vector3(0, 30, 0), 1.0],
+	"fence": ["b:fence", Vector3(0, 30, 0), 1.0],
+	"wall": ["b:wall", Vector3(0, 30, 0), 1.0],
 }
 
 var _vp: SubViewport
@@ -98,6 +105,12 @@ func _aabb(root: Node3D) -> AABB:
 func _make(src: String) -> Node3D:
 	if src.begins_with("w:"):
 		return load(W % src.substr(2)).instantiate()
+	if src.begins_with("wb:"):
+		var wb: Node3D = load(W % src.substr(3)).instantiate()
+		CharacterModel._bronze(wb)
+		return wb
+	if src.begins_with("b:"):
+		return Buildings.make_model(src.substr(2))
 	if src.begins_with("p:"):
 		return call("_p_" + src.substr(2))
 	var n := AssetLibrary.instance(src)

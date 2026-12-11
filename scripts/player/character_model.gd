@@ -18,7 +18,10 @@ const CLIPS := {"idle": "idle", "walk": "walk", "jog": "jog", "sprint": "sprint"
 const LOOPING := ["idle", "armed_idle", "walk", "jog", "sprint", "jump", "crouch", "crouch_walk", "swim", "swim_idle", "sit", "work"]
 ## Held tool models (Quaternius Medieval Weapons, CC0).
 const TOOLS := {"stone_axe": "Axe_Small", "stone_pick": "Hammer_Small", "spear": "Spear",
-	"bow": "Bow_Wooden", "knife": "Dagger"}
+	"bow": "Bow_Wooden", "knife": "Dagger", "bronze_axe": "Axe_Small", "bronze_pick": "Hammer_Small",
+	"bronze_sword": "Sword"}
+## Items drawn with the same model but bronze-coloured metal.
+const BRONZE := ["bronze_axe", "bronze_pick", "bronze_sword"]
 
 var outfit := "gatherer"
 var look := "m"
@@ -89,12 +92,20 @@ func hold(item_id: String) -> void:
 	if n == null:
 		return
 	_hand.add_child(n)
+	if item_id in BRONZE:
+		_bronze(n)
 	n.transform = _grip_transform(HOLD_AT.get(item_id, 0.12))
+	if item_id in FLIP:
+		# These models are authored blade-down: turn them so the blade leads.
+		var c := n.transform * Vector3(0, HOLD_AT.get(item_id, 0.12), 0)
+		n.transform = Transform3D(Basis(n.transform.basis.x.normalized(), PI), Vector3.ZERO) * Transform3D(Basis(), -c) * n.transform
+		n.transform.origin += c
 
 ## Tool models stand on +Y with the grip end at the origin. The fist's axis
 ## runs from the pinky knuckle to the index knuckle; put the tool along it,
 ## through the middle of the fist, `hold` metres up from its grip end.
-const HOLD_AT := {"stone_axe": 0.1, "stone_pick": 0.1, "spear": 0.7, "bow": 0.55, "knife": 0.06}
+const FLIP := ["spear"]
+const HOLD_AT := {"bronze_axe": 0.1, "bronze_pick": 0.1, "bronze_sword": 0.08, "stone_axe": 0.1, "stone_pick": 0.1, "spear": 0.7, "bow": 0.55, "knife": 0.06}
 
 func _grip_transform(hold: float) -> Transform3D:
 	var sk := skeleton
@@ -174,3 +185,22 @@ func _play(logical: String) -> void:
 		return
 	_state = logical
 	anim.play(CLIPS[logical], 0.2)
+
+## Recolour the grey metal parts of a tool model as bronze; wood stays wood.
+static func _bronze(n: Node) -> void:
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for si in mesh.get_surface_count():
+			var m := (mi as MeshInstance3D).get_active_material(si) as BaseMaterial3D
+			if m == null:
+				continue
+			var c := m.albedo_color
+			var tex_metal := m.albedo_texture != null and m.metallic > 0.3
+			if (c.s < 0.18 and c.v > 0.35) or tex_metal:
+				var b := m.duplicate() as BaseMaterial3D
+				b.albedo_color = Color(0.78, 0.5, 0.24)
+				b.metallic = 0.75
+				b.roughness = 0.38
+				(mi as MeshInstance3D).set_surface_override_material(si, b)

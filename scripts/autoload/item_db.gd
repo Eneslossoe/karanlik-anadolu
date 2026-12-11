@@ -29,6 +29,12 @@ const ITEMS := {
 	"bow":        {"name": "Yay",           "stack": 1, "color": Color(0.55, 0.4, 0.25),
 		"ranged": 28.0, "range": 32.0, "ammo": "arrow"},
 	"arrow":      {"name": "Ok",            "stack": 40, "color": Color(0.6, 0.5, 0.4)},
+	"bronze_axe": {"name": "Tunç Balta",    "stack": 1, "color": Color(0.8, 0.55, 0.25),
+		"tool": "axe", "tier": 2, "weapon": 18.0, "reach": 2.0},
+	"bronze_pick": {"name": "Tunç Kazma",   "stack": 1, "color": Color(0.8, 0.55, 0.25),
+		"tool": "pick", "tier": 2},
+	"bronze_sword": {"name": "Tunç Kılıç",  "stack": 1, "color": Color(0.85, 0.6, 0.3),
+		"weapon": 34.0, "reach": 2.3},
 	"hide":       {"name": "Post",          "stack": 20, "color": Color(0.6, 0.5, 0.35)},
 	"wool":       {"name": "Yün",           "stack": 30, "color": Color(0.9, 0.88, 0.8)},
 }
@@ -45,15 +51,35 @@ const RECIPES := {
 	"cooked_meat": {"cost": {"raw_meat": 1, "wood": 1}, "out": 1, "skill": "crafting", "needs": "fire"},
 }
 
-## Placeable structures. "model" is an AssetLibrary id.
+## Placeable structures. "model" is an AssetLibrary id (or a Buildings
+## composite). "foot" is the footprint (x, z) in metres used to sit the
+## structure on uneven ground. "unlock": needs that flag from the nomads' quests.
 const BUILDABLES := {
 	"campfire": {"name": "Kamp Ateşi", "cost": {"wood": 5, "stone": 6}, "model": "campfire",
-		"radius": 1.0},
+		"radius": 1.0, "foot": Vector2(1.6, 1.6)},
 	"shelter":  {"name": "Barınak",    "cost": {"wood": 14, "fiber": 6}, "model": "shelter",
-		"radius": 1.8},
+		"radius": 1.8, "foot": Vector2(2.6, 1.6)},
 	"storage":  {"name": "Ortak Depo", "cost": {"wood": 10, "fiber": 4}, "model": "storage",
-		"radius": 1.2},
+		"radius": 1.2, "foot": Vector2(1.4, 1.0)},
+	"trap":     {"name": "Kafes Tuzak", "cost": {"wood": 6, "fiber": 6}, "model": "Cage_Small",
+		"radius": 0.9, "foot": Vector2(1.0, 1.0), "unlock": "trap"},
+	"house":    {"name": "Kerpiç Ev",  "cost": {"wood": 30, "stone": 30, "fiber": 10}, "model": "house",
+		"radius": 3.2, "foot": Vector2(4.4, 4.4), "unlock": "house"},
+	"fence":    {"name": "Ahşap Çit",  "cost": {"wood": 4}, "model": "fence",
+		"radius": 0.9, "foot": Vector2(2.0, 0.3), "unlock": "house", "snap": true},
+	"wall":     {"name": "Taş Duvar",  "cost": {"stone": 10}, "model": "wall",
+		"radius": 0.95, "foot": Vector2(2.0, 0.5), "unlock": "wall", "snap": true},
 }
+
+## Things the nomad trader (Kubaba) swaps. give -> get.
+const TRADES := [
+	{"give": {"hide": 2}, "get": {"arrow": 10}},
+	{"give": {"raw_meat": 3}, "get": {"flatbread": 3}},
+	{"give": {"wool": 4}, "get": {"empty_skin": 1}},
+	{"give": {"hide": 5, "wool": 4}, "get": {"bronze_axe": 1}, "rep": 20},
+	{"give": {"hide": 5, "stone": 15}, "get": {"bronze_pick": 1}, "rep": 20},
+	{"give": {"hide": 8, "wool": 6}, "get": {"bronze_sword": 1}, "rep": 40},
+]
 
 func item_name(id: String) -> String:
 	return tr(ITEMS.get(id, {}).get("name", id))
@@ -74,9 +100,10 @@ func describe(id: String) -> Array:
 		out.append(tr("Susuzluk +%d") % int(d.water))
 	if d.has("sick"):
 		out.append(tr("Mideyi bozar (-%d sağlık)") % int(d.sick))
+	var mult := 3 if int(d.get("tier", 1)) >= 2 else 2
 	match d.get("tool", ""):
-		"axe": out.append(tr("Ağaç keser (2 kat odun)"))
-		"pick": out.append(tr("Taş kırar (2 kat taş)"))
+		"axe": out.append(tr("Ağaç keser (%d kat odun)") % mult)
+		"pick": out.append(tr("Taş kırar (%d kat taş)") % mult)
 	if d.has("weapon"):
 		out.append(tr("Hasar %d · Menzil %.1f m") % [int(d.weapon), float(d.reach)])
 	if d.has("ranged"):

@@ -140,7 +140,10 @@ const TIPS := [
 	"Çiğ et mideni bozar: kamp ateşinin başında pişir.",
 	"Barınak kurup etkileşime geçerek doğma noktanı belirle.",
 	"Su tulumunu nehirde ya da kuyuda doldurabilirsin.",
-	"İlk 6 envanter yuvası kısayol çubuğudur: eşyaları Taşı ile yerleştir.",
+	"Envanterde eşyaları sürükleyip kısayol çubuğuna bırakabilirsin.",
+	"Batıdaki göçer obasında insanlar seni bekliyor: görevleri köyünü büyütür.",
+	"Haydutlar geceleri ortak depoya saldırır. Çit ve duvarla köyünü koru.",
+	"Kamp ateşine odun ve çiğ et koy: et kendiliğinden pişer.",
 	"Aynı Wi-Fi'daki arkadaşların oda koduyla oyununa katılabilir.",
 ]
 
@@ -317,6 +320,91 @@ func _run_smoke() -> void:
 	world._to_server("request_transfer", [world.inv_key(1), slot_i, "s:0"])
 	await _wait(0.2)
 	_check("storage_transfer", world.inventories["s:0"].count("wood") > 0)
+	# Drag & drop inside the bag: move a stack to an empty slot.
+	var from_i := -1
+	for i in inv.size:
+		if inv.slots[i].get("id", "") == "fiber":
+			from_i = i
+			break
+	world._to_server("request_move", [world.inv_key(1), from_i, world.inv_key(1), inv.size - 1])
+	await _wait(0.2)
+	_check("drag_move", inv.slots[inv.size - 1].get("id", "") == "fiber" and inv.slots[from_i].is_empty(),
+		"from %d: %s" % [from_i, str(inv.to_array())])
+	# Campfire inventory: raw meat cooks in the fire.
+	var fsid: int = world.structures.keys()[0]
+	var fkey := "f:%d" % fsid
+	me.global_position = world.structures[fsid].p + Vector3(0, 0.5, 2.5)
+	inv.add("raw_meat", 1)
+	var mi := -1
+	for i in inv.size:
+		if inv.slots[i].get("id", "") == "raw_meat":
+			mi = i
+	world._to_server("request_move", [world.inv_key(1), mi, fkey, 1])
+	await _wait(0.2)
+	world._tick_fires(World.COOK_TIME + 0.5)
+	_check("fire_cooks", world.inventories.has(fkey) and world.inventories[fkey].count("cooked_meat") == 1,
+		str(world.inventories.get(fkey, Inventory.new(1)).to_array()))
+	# Nomad camp: first quest from the elder, a trade with the trader.
+	var ep: Variant = world.npcs.position_of("tarhun")
+	_check("nomad_camp_people", ep != null and world.npcs.ids.size() == Quests.PEOPLE.size())
+	me.global_position = ep + Vector3(1.5, 0.5, 0)
+	await _wait(0.3)
+	inv.add("wood", 10)
+	inv.add("stone", 6)
+	world._to_server("request_quest", ["tarhun", "main"])
+	await _wait(0.2)
+	_check("quest_turn_in", int(world.village.quest) == 1 and int(world.village.rep) == 10, str(world.village))
+	me.global_position = world.npcs.position_of("kubaba") + Vector3(1.5, 0.5, 0)
+	await _wait(0.3)
+	inv.add("hide", 2)
+	var arrows := inv.count("arrow")
+	world._to_server("request_trade", [0])
+	await _wait(0.2)
+	_check("trade", inv.count("arrow") == arrows + 10)
+	# Locked building is refused until learned; after that a house stands.
+	var hp := Vector3(TerrainGen.SETTLEMENT.x + 30, 0, TerrainGen.SETTLEMENT.y - 30)
+	hp.y = world.tg.height_at(hp.x, hp.z)
+	me.global_position = hp + Vector3(0, 0.5, 4.5)
+	await _wait(0.3)
+	for k in {"wood": 30, "stone": 30, "fiber": 10}:
+		inv.add(k, {"wood": 30, "stone": 30, "fiber": 10}[k])
+	var n_before := world.structures.size()
+	world._to_server("request_build", ["house", hp, 0.0])
+	await _wait(0.2)
+	_check("house_locked", world.structures.size() == n_before)
+	world.village.flags["house"] = true
+	world.village.flags["trap"] = true
+	var reason := world.build_blocker("house", hp, 0.0)
+	world._to_server("request_build", ["house", hp, 0.0])
+	await _wait(0.3)
+	_check("house_built", Quests.houses(world.structures) == 1, reason)
+	# Trap catches are collected.
+	var tp := hp + Vector3(8, 0, 0)
+	tp.y = world.tg.height_at(tp.x, tp.z)
+	me.global_position = tp + Vector3(0, 0.5, 2.5)
+	inv.add("wood", 6)
+	inv.add("fiber", 6)
+	await _wait(0.3)
+	world._to_server("request_build", ["trap", tp, 0.0])
+	await _wait(0.3)
+	var tsid := -1
+	for sid in world.structures:
+		if world.structures[sid].t == "trap":
+			tsid = sid
+	if tsid >= 0:
+		world._bcast("set_structure_state", [tsid, {"catch": "hare"}])
+		me.global_position = tp + Vector3(0, 0.5, 2.0)
+		var meat := inv.count("raw_meat")
+		world._to_server("request_structure", [tsid])
+		await _wait(0.2)
+		_check("trap_collect", inv.count("raw_meat") == meat + 2)
+	else:
+		_check("trap_collect", false, "trap not built: " + world.build_blocker("trap", tp, 0.0))
+	# A raid sends bandits at the village.
+	world._start_raid(world.village_center())
+	await _wait(0.2)
+	_check("raid_started", world.animals.raiders_active() > 0, str(world.animals.raiders_active()))
+	var n_structures := world.structures.size()
 	# Save and reload.
 	var err := world.save_now()
 	_check("save_written", err == OK and SaveManager.has_slot("smoke_test"))
@@ -325,7 +413,9 @@ func _run_smoke() -> void:
 	await _wait(0.5)
 	_start_host("smoke_test")
 	await _wait(1.5)
-	_check("load_structures", world.structures.size() == 1)
+	_check("load_structures", world.structures.size() == n_structures)
+	_check("load_village", int(world.village.get("quest", 0)) == 1 and world.village.flags.get("house", false))
+	_check("load_fire_inventory", world.inventories.has(fkey) and world.inventories[fkey].count("cooked_meat") == 1)
 	_check("load_storage", world.inventories["s:0"].count("wood") > 0)
 	_check("load_inventory", world.my_inventory().count("stone_axe") == 1)
 	_check("load_resources", world.res_hp.size() == saved_res, "%d/%d" % [world.res_hp.size(), saved_res])
@@ -403,10 +493,22 @@ func _run_mp_client() -> void:
 		if world.build_blocker("campfire", c) == "":
 			break
 		c += Vector3(2.5, 0, 1.5)
-	me.global_position = c + Vector3(0, 0.5, 2.0)
-	await _wait(0.5)
-	world._to_server("request_build", ["campfire", c, 0.0])
-	await _wait(5.0)
+	# Retry like a player would if the host refused (e.g. our position had not reached it yet).
+	for attempt in 4:
+		me.global_position = c + Vector3(0, 0.5, 2.0)
+		await _wait(1.0)
+		world._to_server("request_build", ["campfire", c, 0.0])
+		await _wait(1.0)
+		var placed := false
+		for sid in world.structures:
+			if Vector2(world.structures[sid].p.x - c.x, world.structures[sid].p.z - c.z).length() < 0.5:
+				placed = true
+		if placed:
+			break
+		print("[MP] build retry ", attempt, " at ", c, ": ", world.build_blocker("campfire", c))
+		c += Vector3(3.0, 0, -2.0)
+		c.y = world.tg.height_at(c.x, c.z)
+	await _wait(4.0)
 	_check("sees_all_players", world.players_node.get_child_count() == 4, str(world.players_node.get_child_count()))
 	_check("sees_structures", world.structures.size() >= 3, str(world.structures.size()))
 	var others_moving := 0
@@ -465,6 +567,68 @@ func _run_ui_shots(dir: String) -> void:
 	await _ui_shot(dir, "pause")
 	hud._open(hud.settings_win)
 	await _ui_shot(dir, "settings")
+	hud.close_panels()
+	# Campfire with its own inventory.
+	var fp := p + Vector3(-1.5, 0, -2.5)
+	fp.y = world.tg.height_at(fp.x, fp.z)
+	world._to_server("request_build", ["campfire", fp, 0.0])
+	await _wait(0.3)
+	var fsid: int = world.structures.keys()[0]
+	world.inventories["f:%d" % fsid].add("wood", 3)
+	world.inventories["f:%d" % fsid].add("raw_meat", 2)
+	world._send_inv("f:%d" % fsid)
+	hud.open_fire(fsid)
+	await _ui_shot(dir, "fire")
+	hud.close_panels()
+	# Nomad camp and its people.
+	var cc := Vector3(TerrainGen.NOMAD.x, 0, TerrainGen.NOMAD.y)
+	var cam_p := cc + Vector3(4, 0, 16)
+	cam_p.y = world.tg.height_at(cam_p.x, cam_p.z) + 0.5
+	me.global_position = cam_p
+	me._yaw = atan2(-(cc.x - cam_p.x), -(cc.z - cam_p.z))
+	me._pitch = -0.12
+	world.chunks.force_load_around(cam_p)
+	world.time_of_day = 17.0
+	await _wait(2.5)
+	await _ui_shot(dir, "camp")
+	me.global_position = world.npcs.position_of("tarhun") + Vector3(0, 0.5, 2.0)
+	await _wait(0.5)
+	hud.open_npc("tarhun")
+	await _ui_shot(dir, "npc_elder")
+	hud.open_npc("kubaba")
+	await _ui_shot(dir, "npc_trader")
+	hud.close_panels()
+	# A small village: houses, fence, storage, a villager.
+	world.village.flags["house"] = true
+	world.village.flags["trap"] = true
+	world.village.flags["wall"] = true
+	world.village.rep = 35
+	world.village.quest = 4
+	world.village.villagers["muwa"] = true
+	var vc := Vector3(-30, 0, 20)
+	for k in {"wood": 200, "stone": 200, "fiber": 60}:
+		inv.add(k, {"wood": 200, "stone": 200, "fiber": 60}[k])
+	for e in [["house", Vector3(0, 0, 0), 0.0], ["house", Vector3(9, 0, -2), -0.4], ["storage", Vector3(4, 0, 6), 0.0],
+			["trap", Vector3(-6, 0, 6), 0.0], ["fence", Vector3(-4, 0, 10), 0.0], ["fence", Vector3(-2, 0, 10), 0.0],
+			["fence", Vector3(0, 0, 10), 0.0], ["wall", Vector3(8, 0, 10), 0.0]]:
+		var bp: Vector3 = vc + e[1]
+		bp.y = world.tg.height_at(bp.x, bp.z)
+		me.global_position = bp + Vector3(0, 0.5, 3.0)
+		await _wait(0.15)
+		world._to_server("request_build", [e[0], bp, e[2]])
+		await _wait(0.15)
+	var vp := vc + Vector3(2, 0, 22)
+	vp.y = world.tg.height_at(vp.x, vp.z) + 0.5
+	me.global_position = vp
+	me._yaw = atan2(-(vc.x + 3 - vp.x), -(vc.z + 2 - vp.z))
+	me._pitch = -0.15
+	world.time_of_day = 10.0
+	world.chunks.force_load_around(vp)
+	await _wait(2.5)
+	await _ui_shot(dir, "village")
+	hud.toggle_inventory()
+	hud.inv_tabs.current_tab = 2
+	await _ui_shot(dir, "village_tab")
 	hud.close_panels()
 	world.time_of_day = 22.0
 	await _wait(1.0)

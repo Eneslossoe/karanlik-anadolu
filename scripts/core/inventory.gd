@@ -5,6 +5,9 @@ extends RefCounted
 
 var size: int
 var slots: Array = []
+## Player bags: the first N slots are the hotbar. New stacks of ordinary items
+## go to the bag part first; tools and weapons go to the hotbar first.
+var reserved_front := 0
 
 func _init(p_size: int = 24) -> void:
 	size = p_size
@@ -35,7 +38,7 @@ func add(id: String, n: int) -> int:
 			var put := mini(n, stack - int(s.n))
 			s.n = int(s.n) + put
 			n -= put
-	for i in size:
+	for i in _fill_order(id):
 		if n <= 0:
 			break
 		if slots[i].is_empty():
@@ -43,6 +46,15 @@ func add(id: String, n: int) -> int:
 			slots[i] = {"id": id, "n": put}
 			n -= put
 	return n
+
+func _fill_order(id: String) -> Array:
+	var order := range(size)
+	if reserved_front <= 0 or reserved_front >= size:
+		return order
+	var it: Dictionary = ItemDB.ITEMS.get(id, {})
+	if it.has("tool") or it.has("weapon"):
+		return order
+	return range(reserved_front, size) + range(0, reserved_front)
 
 ## Removes n items if available. Returns false (and changes nothing) otherwise.
 func remove(id: String, n: int) -> bool:

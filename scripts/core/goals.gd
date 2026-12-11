@@ -13,6 +13,7 @@ const LIST := [
 	["stone", "Taş topla", {"item": "stone", "n": 5}],
 	["axe", "Taş balta yap", {"item": "stone_axe", "n": 1}],
 	["fire", "Kamp ateşi kur", {"build": "campfire"}],
+	["camp", "Göçer obasını bul (pusulada sarı işaret)", {"near": "camp"}],
 	["skin", "Su tulumu yap ve doldur", {"item": "water_skin", "n": 1}],
 	["spear", "Mızrak yap", {"item": "spear", "n": 1}],
 	["hunt", "Bir hayvan avla ve kes", {"item": "raw_meat", "n": 1}],
@@ -74,6 +75,10 @@ func progress(g: Array, inv: Inventory, world: Node) -> Vector2i:
 			need += int(c.items[k])
 			have += mini(inv.count(k) if inv else 0, int(c.items[k]))
 		return Vector2i(have, need)
+	if c.has("near"):
+		var p: Node3D = Game.local_player
+		var at := Vector2(p.global_position.x, p.global_position.z) if p and is_instance_valid(p) else Vector2(1e9, 0)
+		return Vector2i(1 if at.distance_to(TerrainGen.NOMAD) < 30.0 else 0, 1)
 	if c.has("build"):
 		for sid in world.structures:
 			if world.structures[sid].t == c.build:

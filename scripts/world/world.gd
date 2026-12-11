@@ -12,6 +12,10 @@ extends Node3D
 const DAY_LENGTH := 1440.0   ## real seconds per in-game day (24 min)
 const PLAYER_INV := 24
 const STORAGE_INV := 30
+const FIRE_INV := 4
+const HOTBAR := 6
+const FUEL_PER_WOOD := 60.0      ## seconds a log keeps the fire going
+const COOK_TIME := 20.0          ## seconds per piece of meat in the fire
 const REACH := 6.0
 
 const RES_TYPES := {
@@ -48,6 +52,15 @@ var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var hud: Node
 var animals: Animals
+var npcs: Npcs
+
+## Quest / village state shared by everyone (see Quests).
+var village := {"quest": 0, "rep": 0, "flags": {}, "kills": {}, "villagers": {}, "side": {}, "day": 1,
+	"hungry": false}
+var _fx_res := {}                ## resource id -> true: play the fall / break effect
+var _tick_t := 0.0
+var _last_hour := -1
+var _raid_n := 0
 
 var time_of_day := 8.5           ## hours
 var resources: Array = []        ## [{t, p, y, s}]
@@ -104,6 +117,11 @@ func _ready() -> void:
 	animals.setup(self)
 	add_child(animals)
 	animals.spawn_all()
+	_build_nomad_camp()
+	npcs = Npcs.new()
+	npcs.setup(self)
+	add_child(npcs)
+	npcs.spawn_all()
 	players_node = Node3D.new()
 	players_node.name = "Players"
 	add_child(players_node)
@@ -239,7 +257,7 @@ func _build_backdrop() -> void:
 	rng.seed = tg.seed + 5
 	for i in 14:
 		var a := TAU * i / 14.0 + rng.randf_range(-0.1, 0.1)
-		var r := rng.randf_range(300.0, 360.0)
+		var r := rng.randf_range(TerrainGen.HALF + 45.0, TerrainGen.HALF + 105.0)
 		var n := AssetLibrary.instance(AssetLibrary.VARIANTS.rock[i % 3])
 		var s := rng.randf_range(32.0, 48.0)
 		n.transform = Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.5, s, s * 1.5)),
@@ -251,10 +269,10 @@ func _build_backdrop() -> void:
 func _gen_resources() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = tg.seed * 31 + 7
-	for i in 11000:
+	for i in 25000:
 		var x := rng.randf_range(-TerrainGen.HALF + 30, TerrainGen.HALF - 30)
 		var z := rng.randf_range(-TerrainGen.HALF + 30, TerrainGen.HALF - 30)
-		if tg.in_settlement(x, z, 6.0) or tg.river_dist(x, z) < 13.0:
+		if tg.in_settlement(x, z, 6.0) or tg.river_dist(x, z) < 13.0 or tg.in_nomad_camp(x, z, 8.0):
 			continue
 		var h := tg.height_at(x, z)
 		var slope := tg.slope_at(x, z)
@@ -457,6 +475,12 @@ func _process(delta: float) -> void:
 		_time_sync = 10.0
 		for p in ready_peers:
 			set_time.rpc_id(p, time_of_day)
+	_tick_t -= delta
+	if _tick_t <= 0.0:
+		_tick_t = 1.0
+		_tick_fires(1.0)
+		_tick_traps(1.0)
+		_tick_village()
 	for id in res_timer.keys():
 		res_timer[id] -= delta
 		if res_timer[id] <= 0.0:
@@ -527,6 +551,13 @@ func _to_server(method: String, args: Array) -> void:
 		callv(method, args)
 	else:
 		callv("rpc_id", [1, method] + args)
+
+func _inv_size(key: String) -> int:
+	if key.begins_with("p:"):
+		return PLAYER_INV
+	if key.begins_with("f:"):
+		return FIRE_INV
+	return STORAGE_INV
 
 func inv_key(peer: int) -> String:
 	return "p:%d" % peer
@@ -630,6 +661,7 @@ func _new_pinfo(pname: String, bg: String, look := "m") -> Dictionary:
 
 func _restore_inventory(info: Dictionary) -> Inventory:
 	var inv := Inventory.new(PLAYER_INV)
+	inv.reserved_front = HOTBAR
 	if info.inv.is_empty() and info.new:
 		inv.add("berries", 2)
 	else:
@@ -671,7 +703,7 @@ func _state_for(id: int) -> Dictionary:
 		st[sid] = _structure_wire(sid)
 	var storages := {}
 	for k in inventories:
-		if k.begins_with("s:"):
+		if k.begins_with("s:") or k.begins_with("f:"):
 			storages[k] = inventories[k].to_array()
 	var others := []
 	for p in pinfo:
@@ -681,7 +713,7 @@ func _state_for(id: int) -> Dictionary:
 				pn.global_position if pn else pinfo[p].pos])
 	return {"time": time_of_day, "res_hp": res_hp, "structures": st, "storages": storages,
 		"loot": loot_taken.keys(), "players": others, "next_sid": next_sid,
-		"animals_dead": animals.state_for_join()}
+		"animals_dead": animals.state_for_join(), "village": village}
 
 func _structure_wire(sid: int) -> Dictionary:
 	var s: Dictionary = structures[sid]
@@ -703,6 +735,7 @@ func apply_state(st: Dictionary) -> void:
 	for p in st.players:
 		spawn_player(p[0], p[1], p[2], p[3], p[4], {})
 	animals.apply_join_state(st.get("animals_dead", {}))
+	set_village(st.get("village", village))
 
 @rpc("authority", "reliable")
 func set_time(t: float) -> void:
@@ -715,7 +748,9 @@ func toast(text: String, args := []) -> void:
 @rpc("authority", "reliable")
 func set_inventory(key: String, arr: Array) -> void:
 	if not inventories.has(key):
-		inventories[key] = Inventory.new(PLAYER_INV if key.begins_with("p:") else STORAGE_INV)
+		inventories[key] = Inventory.new(_inv_size(key))
+		if key.begins_with("p:"):
+			inventories[key].reserved_front = HOTBAR
 	inventories[key].from_array(arr)
 	inventory_changed.emit(key)
 
@@ -726,11 +761,22 @@ func set_skills(s: Dictionary) -> void:
 
 @rpc("authority", "reliable")
 func set_resource(id: int, hp: int) -> void:
+	var before := int(res_hp.get(id, RES_TYPES[resources[id].t].hp))
 	if hp >= int(RES_TYPES[resources[id].t].hp):
 		res_hp.erase(id)
 	else:
 		res_hp[id] = hp
+	if hp < before:
+		var node: Node3D = chunks.resource_node(id)
+		if hp <= 0 and before > 0:
+			_fx_res[id] = true
+		elif node:
+			Fx.hit(node, resources[id].t)
 	chunks.refresh_resource(id)
+
+## ChunkManager hands over a resource node that just ran out: animate it away.
+func take_resource_fx(id: int) -> bool:
+	return _fx_res.erase(id)
 
 @rpc("authority", "reliable")
 func set_loot(i: int) -> void:
@@ -817,7 +863,13 @@ func _prompt_raw(kind: String, ref: int) -> String:
 			var s: Dictionary = structures.get(ref, {})
 			match s.get("t", ""):
 				"campfire":
-					return tr("Kamp ateşi — %s [E]") % tr("Söndür" if s.state.get("lit", false) else "Yak")
+					return tr("Kamp ateşi (%s) — Aç [E]") % tr("yanıyor" if s.state.get("lit", false) else "sönük")
+				"trap":
+					return tr("Kafes tuzak — Av yakalandı! Al [E]") if s.state.get("catch", "") != "" else tr("Kafes tuzak — Boş")
+				"house":
+					return tr("Kerpiç ev — Doğma noktası yap [E]")
+				"fence", "wall":
+					return ""
 				"storage":
 					return tr("Ortak depo — Aç [E]")
 				"shelter":
@@ -828,6 +880,9 @@ func _prompt_raw(kind: String, ref: int) -> String:
 			return tr("Yatak — Doğma noktası yap [E]")
 		"animal":
 			return animal_prompt(ref)
+		"npc":
+			var id := npcs.person(ref)
+			return tr("%s — Konuş [E]") % tr(Quests.PEOPLE[id].name) if id != "" else ""
 	return ""
 
 func animal_prompt(id: int) -> String:
@@ -856,8 +911,16 @@ func local_interact(kind: String, ref: int) -> void:
 				"storage":
 					if hud:
 						hud.open_storage("s:%d" % ref)
+				"campfire":
+					if hud:
+						hud.open_fire(ref)
+				"fence", "wall":
+					pass
 				_:
 					_to_server("request_structure", [ref])
+		"npc":
+			if hud:
+				hud.open_npc(npcs.person(ref))
 		"storage0":
 			if hud:
 				hud.open_storage("s:0")
@@ -898,10 +961,11 @@ func request_gather(id: int) -> void:
 	var inv: Inventory = inventories[inv_key(peer)]
 	var amount := float(rt.per_hit) * Skills.yield_mult(pinfo[peer].skills, rt.skill)
 	if rt.has("tool"):
+		var best := 1.0
 		for item in ItemDB.ITEMS:
 			if ItemDB.ITEMS[item].get("tool", "") == rt.tool and inv.count(item) > 0:
-				amount *= 2.0
-				break
+				best = maxf(best, 3.0 if int(ItemDB.ITEMS[item].get("tier", 1)) >= 2 else 2.0)
+		amount *= best
 	var n := int(floor(amount + randf() * fmod(amount, 1.0)))
 	n = maxi(1, n)
 	if not inv.can_fit(rt.item, n):
@@ -1020,7 +1084,10 @@ func request_build(type: String, pos: Vector3, rot: float) -> void:
 	var peer := _sender()
 	if not pinfo.has(peer):
 		return
-	var reason := build_blocker(type, pos)
+	var sn := Buildings.snap(structures, type, pos, rot)
+	pos = sn[0]
+	rot = sn[1]
+	var reason := build_blocker(type, pos, rot)
 	if reason == "" and not _in_reach(peer, pos, 4.0):
 		reason = "Çok uzak."
 	var b: Dictionary = ItemDB.BUILDABLES[type]
@@ -1033,27 +1100,42 @@ func request_build(type: String, pos: Vector3, rot: float) -> void:
 	inv.remove_all(b.cost)
 	var sid := next_sid
 	next_sid += 1
-	pos.y = tg.height_at(pos.x, pos.z)
-	structures[sid] = {"t": type, "p": pos, "r": rot, "state": {"lit": true} if type == "campfire" else {}}
+	pos.y = Buildings.fit(tg, type, pos, rot).x
+	var state := {}
+	match type:
+		"campfire":
+			state = {"lit": true, "fuel": 120.0, "cook": 0.0}
+		"trap":
+			state = {"catch": ""}
+	structures[sid] = {"t": type, "p": pos, "r": rot, "state": state}
 	if type == "storage":
 		inventories["s:%d" % sid] = Inventory.new(STORAGE_INV)
+	elif type == "campfire":
+		inventories["f:%d" % sid] = Inventory.new(FIRE_INV)
 	_bcast("add_structure", [sid, _structure_wire(sid)])
 	_bcast("play_sfx_at", ["build", pos])
 	if type == "storage":
 		_send_inv("s:%d" % sid)
+	elif type == "campfire":
+		_send_inv("f:%d" % sid)
 	_send_inv(inv_key(peer))
 	_gain_xp(peer, "building", 8.0)
 
 ## Shared by the build preview (client) and the host validation.
-func build_blocker(type: String, pos: Vector3) -> String:
+func build_blocker(type: String, pos: Vector3, rot := 0.0) -> String:
 	var b: Dictionary = ItemDB.BUILDABLES[type]
+	if not Quests.unlocked(village, type):
+		return "Bunu henüz bilmiyorsun. Göçer obasından öğren."
 	if tg.river_dist(pos.x, pos.z) < 11.0 or tg.height_at(pos.x, pos.z) < TerrainGen.WATER + 0.3:
 		return "Suya inşa edilemez."
-	if tg.slope_at(pos.x, pos.z) > 0.25:
-		return "Zemin çok eğimli."
+	if tg.in_nomad_camp(pos.x, pos.z, 4.0):
+		return "Obanın yerine inşa edilemez."
+	var f := Buildings.fit(tg, type, pos, rot)
+	if f.x - f.y > Buildings.MAX_STEP:
+		return "Zemin çok engebeli."
 	for sid in structures:
 		var s: Dictionary = structures[sid]
-		if s.p.distance_to(pos) < b.radius + ItemDB.BUILDABLES[s.t].radius:
+		if Vector2(s.p.x - pos.x, s.p.z - pos.z).length() < b.radius + ItemDB.BUILDABLES[s.t].radius - 0.05:
 			return "Başka bir yapıya çok yakın."
 	return ""
 
@@ -1068,27 +1150,10 @@ func add_structure(sid: int, d: Dictionary) -> void:
 	body.ref = sid
 	body.name = "S%d" % sid
 	body.transform = Transform3D(Basis(Vector3.UP, d.r), d.p)
-	body.add_child(AssetLibrary.instance(ItemDB.BUILDABLES[d.t].model))
-	var cs := CollisionShape3D.new()
-	match d.t:
-		"campfire":
-			var cyl := CylinderShape3D.new()
-			cyl.radius = 0.7
-			cyl.height = 0.4
-			cs.shape = cyl
-			cs.position.y = 0.2
-		"shelter":
-			# Covered stall frame: only the canopy blocks, you can walk under it.
-			var bx := BoxShape3D.new()
-			bx.size = Vector3(1.9, 0.25, 1.0)
-			cs.shape = bx
-			cs.position = Vector3(0, 2.45, 0)
-		_:
-			var bx := BoxShape3D.new()
-			bx.size = Vector3(1.6, 1.4, 1.6)
-			cs.shape = bx
-			cs.position.y = 0.7
-	body.add_child(cs)
+	var model := Buildings.make_model(d.t)
+	body.add_child(model)
+	Buildings.add_colliders(d.t, body, model)
+	Buildings.add_plinth(body, d.t, d.p.y - Buildings.fit(tg, d.t, d.p, d.r).y)
 	structures_node.add_child(body)
 	structure_nodes[sid] = body
 	_refresh_structure(sid)
@@ -1106,6 +1171,17 @@ func _refresh_structure(sid: int) -> void:
 		var fire := n.find_child("Fire", true, false)
 		if fire:
 			fire.visible = s.state.get("lit", false)
+	if n and s.t == "trap":
+		var bag := n.get_node_or_null("Catch")
+		if s.state.get("catch", "") != "" and bag == null:
+			bag = AssetLibrary.instance("Bag")
+			bag.name = "Catch"
+			bag.scale = Vector3.ONE * 0.6
+			n.add_child(bag)
+		elif s.state.get("catch", "") == "" and bag:
+			bag.queue_free()
+	if hud and hud.has_method("on_structure_changed"):
+		hud.on_structure_changed(sid)
 
 @rpc("any_peer", "reliable")
 func request_structure(sid: int) -> void:
@@ -1118,10 +1194,39 @@ func request_structure(sid: int) -> void:
 	match s.t:
 		"campfire":
 			var st: Dictionary = s.state.duplicate()
-			st.lit = not st.get("lit", false)
+			if st.get("lit", false):
+				st.lit = false
+			else:
+				var fi: Inventory = inventories.get("f:%d" % sid)
+				if float(st.get("fuel", 0.0)) <= 0.0:
+					if fi and fi.remove("wood", 1):
+						st.fuel = FUEL_PER_WOOD
+						_send_inv("f:%d" % sid)
+					elif inventories[inv_key(peer)].remove("wood", 1):
+						st.fuel = FUEL_PER_WOOD
+						_send_inv(inv_key(peer))
+					else:
+						_toast_to(peer, "Ateşi yakmak için odun gerekli.")
+						return
+				st.lit = true
 			_bcast("set_structure_state", [sid, st])
 		"shelter":
 			request_set_spawn_for(peer, s.p + Vector3(0, 0.3, 0.6))
+		"house":
+			request_set_spawn_for(peer, s.p + Basis(Vector3.UP, s.r) * Vector3(0, 0.3, 0))
+		"trap":
+			if s.state.get("catch", "") == "":
+				return
+			var inv: Inventory = inventories[inv_key(peer)]
+			var got := {"raw_meat": 2, "hide": 1}
+			if randf() < 0.4:
+				got["wool"] = 1
+			for k in got:
+				inv.add(k, got[k])
+			_bcast("set_structure_state", [sid, {"catch": ""}])
+			_send_inv(inv_key(peer))
+			_gain_to(peer, got)
+			_gain_xp(peer, "hunting", 4.0)
 
 @rpc("any_peer", "reliable")
 func request_set_spawn(_sid: int) -> void:
@@ -1216,7 +1321,7 @@ func request_transfer(from_key: String, slot_i: int, to_key: String) -> void:
 	var mine := inv_key(peer)
 	if not inventories.has(from_key) or not inventories.has(to_key):
 		return
-	if not ((from_key == mine and to_key.begins_with("s:")) or (to_key == mine and from_key.begins_with("s:"))):
+	if not ((from_key == mine and _shared_key(to_key)) or (to_key == mine and _shared_key(from_key))):
 		return
 	var src: Inventory = inventories[from_key]
 	var dst: Inventory = inventories[to_key]
@@ -1311,13 +1416,14 @@ func make_save() -> Dictionary:
 		st[str(sid)] = {"t": s.t, "p": v2a(s.p), "r": s.r, "state": s.state}
 	var storages := {}
 	for k in inventories:
-		if k.begins_with("s:"):
+		if k.begins_with("s:") or k.begins_with("f:"):
 			storages[k] = inventories[k].to_array()
 	var rs := {}
 	for id in res_hp:
 		rs[str(id)] = [res_hp[id], res_timer.get(id, 0.0)]
 	return {"seed": tg.seed, "time": time_of_day, "next_sid": next_sid, "structures": st,
-		"storages": storages, "resources": rs, "loot": loot_taken.keys(), "players": saved_players}
+		"storages": storages, "resources": rs, "loot": loot_taken.keys(), "players": saved_players,
+		"village": village}
 
 func save_now() -> Error:
 	if not Game.is_server():
@@ -1332,8 +1438,9 @@ func save_now() -> Error:
 func _load_save(d: Dictionary) -> void:
 	time_of_day = float(d.get("time", 8.5))
 	saved_players = d.get("players", {})
+	village.merge(d.get("village", {}), true)
 	for k in d.get("storages", {}):
-		var inv := Inventory.new(STORAGE_INV)
+		var inv := Inventory.new(_inv_size(k))
 		inv.from_array(d.storages[k])
 		inventories[k] = inv
 	for id in d.get("resources", {}):
@@ -1346,4 +1453,406 @@ func _load_save(d: Dictionary) -> void:
 	for sid in d.get("structures", {}):
 		var s: Dictionary = d.structures[sid]
 		add_structure(int(sid), {"t": s.t, "p": a2v(s.p), "r": float(s.r), "state": s.state})
+		if s.t == "campfire" and not inventories.has("f:%s" % sid):
+			inventories["f:%s" % sid] = Inventory.new(FIRE_INV)
 	next_sid = int(d.get("next_sid", next_sid))
+
+# ------------------------------------------------------------------ nomad camp
+
+## The nomads' camp: carts, stalls, a cauldron over the fire. All ready-made
+## Quaternius / Meshy props; nothing here is procedural geometry.
+func _build_nomad_camp() -> void:
+	var root := Node3D.new()
+	root.name = "NomadCamp"
+	add_child(root)
+	var c := TerrainGen.NOMAD
+	var props := [
+		["campfire_cauldron", Vector2(0, 2), 0.0, 1.0],
+		["Stall_Cart_Empty", Vector2(10, 5), -1.0, 1.0],
+		["Stall_Empty", Vector2(-11, 5), -1.0, 1.0],
+		["Stall_Empty", Vector2(-4, 13), -1.0, 1.0],
+		["Prop_Wagon", Vector2(13, -6), -1.0, 1.0],
+		["Prop_Wagon", Vector2(-13, -9), -1.0, 1.0],
+		["Banner_1", Vector2(3, -12), -1.0, 1.0],
+		["Banner_2", Vector2(-3, -12), -1.0, 1.0],
+		["Barrel", Vector2(11, 1), 0.4, 1.0],
+		["Barrel_Apples", Vector2(9, 8), 1.1, 1.0],
+		["Crate_Wooden", Vector2(-12, 0), 0.3, 1.0],
+		["FarmCrate_Apple", Vector2(-10, 9), 0.9, 1.0],
+		["Bench", Vector2(3, -1), -1.0, 1.0],
+		["Bench", Vector2(-3, 5), -1.0, 1.0],
+		["Cage_Small", Vector2(-11, -2), 0.5, 1.0],
+		["Pot_1", Vector2(-1, 11), 0.0, 1.4],
+		["Vase_2", Vector2(-6, 11), 0.7, 1.3],
+		["Vase_4", Vector2(0, 12), 2.0, 1.3],
+		["amphorae", Vector2(6, 10), 0.4, 1.0],
+		["crates_barrel", Vector2(14, 3), -1.0, 1.0],
+		["bed_cot", Vector2(15, -1), -1.0, 1.0],
+		["bed_cot", Vector2(-15, 3), -1.0, 1.0],
+		["WeaponStand", Vector2(-9, -5), -1.0, 1.0],
+	]
+	for e in props:
+		var id: String = e[0]
+		if not AssetLibrary.exists(id) and not AssetLibrary.MODELS.has(id):
+			continue
+		var at: Vector2 = c + e[1]
+		var yaw: float = e[2]
+		if yaw < -0.5:
+			# Face the fire.
+			yaw = atan2(-e[1].x, -e[1].y)
+		var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * float(e[3])),
+			Vector3(at.x, tg.height_at(at.x, at.y) - 0.03, at.y))
+		var n := AssetLibrary.instance(id)
+		n.transform = xf
+		root.add_child(n)
+		if id in ["Banner_1", "Banner_2", "Pot_1", "Vase_2", "Vase_4"]:
+			continue
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		cs.shape = AssetLibrary.convex_shape(id, n)
+		sb.add_child(cs)
+		sb.transform = xf
+		root.add_child(sb)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.62, 0.3)
+	light.light_energy = 2.2
+	light.omni_range = 14.0
+	light.position = Vector3(c.x, tg.height_at(c.x, c.y + 2) + 1.2, c.y + 2)
+	root.add_child(light)
+
+# ------------------------------------------------------------------ fires, traps (host)
+
+func _tick_fires(dt: float) -> void:
+	for sid in structures:
+		var s: Dictionary = structures[sid]
+		if s.t != "campfire" or not s.state.get("lit", false):
+			continue
+		var key := "f:%d" % sid
+		if not inventories.has(key):
+			inventories[key] = Inventory.new(FIRE_INV)
+		var fi: Inventory = inventories[key]
+		var st: Dictionary = s.state.duplicate()
+		var inv_changed := false
+		st.fuel = float(st.get("fuel", 0.0)) - dt
+		if st.fuel <= 0.0:
+			if fi.remove("wood", 1):
+				st.fuel += FUEL_PER_WOOD
+				inv_changed = true
+			else:
+				st.fuel = 0.0
+				st.lit = false
+				st.cook = 0.0
+		if st.lit and fi.count("raw_meat") > 0:
+			st.cook = float(st.get("cook", 0.0)) + dt
+			if st.cook >= COOK_TIME:
+				st.cook = 0.0
+				if fi.can_fit("cooked_meat", 1) or fi.count("raw_meat") == 1:
+					fi.remove("raw_meat", 1)
+					fi.add("cooked_meat", 1)
+					inv_changed = true
+		else:
+			st.cook = 0.0
+		if inv_changed:
+			_send_inv(key)
+		_bcast("set_structure_state", [sid, st])
+
+var _trap_t := {}
+
+func _tick_traps(dt: float) -> void:
+	for sid in structures:
+		var s: Dictionary = structures[sid]
+		if s.t != "trap" or s.state.get("catch", "") != "":
+			continue
+		_trap_t[sid] = float(_trap_t.get(sid, 0.0)) + dt
+		if _trap_t[sid] < 20.0:
+			continue
+		_trap_t[sid] = 0.0
+		# Game does not walk into a trap with people standing next to it.
+		var busy := false
+		for pid in pinfo:
+			var pn := player_node(pid)
+			if pn and pn.global_position.distance_to(s.p) < 10.0:
+				busy = true
+		var chance := 0.06 if s.p.distance_to(Vector3(TerrainGen.NOMAD.x, s.p.y, TerrainGen.NOMAD.y)) < 60.0 else 0.09
+		if not busy and randf() < chance:
+			_bcast("set_structure_state", [sid, {"catch": "hare"}])
+
+# ------------------------------------------------------------------ village (host)
+
+## Middle of the player's village: average of houses, else of any structures.
+func village_center() -> Variant:
+	var sum := Vector3.ZERO
+	var n := 0
+	for pass_i in 2:
+		for sid in structures:
+			var t: String = structures[sid].t
+			if (pass_i == 0 and t == "house") or (pass_i == 1 and t in ["shelter", "campfire", "storage"]):
+				sum += structures[sid].p
+				n += 1
+		if n > 0:
+			return sum / n
+	return null
+
+func _village_storage() -> String:
+	var c: Variant = village_center()
+	if c == null:
+		return ""
+	var best := ""
+	var bd := 60.0
+	for sid in structures:
+		if structures[sid].t == "storage":
+			var d: float = structures[sid].p.distance_to(c)
+			if d < bd:
+				bd = d
+				best = "s:%d" % sid
+	return best if inventories.has(best) else ""
+
+func _tick_village() -> void:
+	var h := int(time_of_day)
+	if h == _last_hour:
+		return
+	var first := _last_hour < 0
+	_last_hour = h
+	if first:
+		return
+	var changed := false
+	if h == 0:
+		village.day = int(village.get("day", 1)) + 1
+		changed = true
+	var vs: Dictionary = village.get("villagers", {})
+	var store := _village_storage()
+	if not vs.is_empty() and store != "" and h >= 7 and h < 19 and not village.get("hungry", false):
+		var inv: Inventory = inventories[store]
+		for id in vs:
+			var job: String = Quests.PEOPLE[id].get("job", "")
+			if job == "" or h % int(Quests.JOBS[job].get("every", 1)) != 0:
+				continue
+			for k in Quests.JOBS[job].items:
+				inv.add(k, int(Quests.JOBS[job].items[k]))
+		_send_inv(store)
+	if h == 20 and not vs.is_empty():
+		var fed := 0
+		if store != "":
+			var inv: Inventory = inventories[store]
+			for i in vs.size():
+				for f in Quests.FOOD:
+					if inv.remove(f, 1):
+						fed += 1
+						break
+			_send_inv(store)
+		var hungry := fed < vs.size()
+		if hungry != village.get("hungry", false):
+			village.hungry = hungry
+			changed = true
+		if hungry:
+			_bcast("toast", ["Köylüler aç kaldı! Yarın çalışmayacaklar. Ortak depoya yiyecek koy."])
+	if h == 22 and village.get("flags", {}).get("raids", false) and animals.raiders_active() == 0:
+		var c: Variant = village_center()
+		if c != null and (not village.flags.get("raided", false) or randf() < 0.4):
+			_start_raid(c)
+			village.flags["raided"] = true
+			changed = true
+	if changed:
+		_bcast("set_village", [village])
+
+func _start_raid(c: Vector3) -> void:
+	var n := clampi(2 + Quests.houses(structures) / 2, 2, 5)
+	var from := c
+	for i in 12:
+		var a := randf() * TAU
+		var p := c + Vector3(cos(a), 0, sin(a)) * 70.0
+		if absf(p.x) < TerrainGen.HALF - 70.0 and absf(p.z) < TerrainGen.HALF - 70.0 \
+				and tg.river_dist(p.x, p.z) > 16.0:
+			from = p
+			break
+	var target := c
+	var store := _village_storage()
+	if store != "":
+		target = structures[int(store.substr(2))].p
+	if animals.start_raid(from, target, n) > 0:
+		_raid_n += 1
+		_bcast("toast", ["Haydutlar köye saldırıyor! Köyünü savun!"])
+
+## A raider reached the village store: it takes part of a few stacks.
+func raid_loot(target: Vector3) -> void:
+	var best := ""
+	var bd := 8.0
+	for sid in structures:
+		if structures[sid].t == "storage" and structures[sid].p.distance_to(target) < bd:
+			bd = structures[sid].p.distance_to(target)
+			best = "s:%d" % sid
+	if best == "" or not inventories.has(best):
+		return
+	var inv: Inventory = inventories[best]
+	var full := []
+	for i in inv.size:
+		if not inv.slots[i].is_empty():
+			full.append(i)
+	full.shuffle()
+	var took := false
+	for i in full.slice(0, 2):
+		var s: Dictionary = inv.slots[i]
+		var take := maxi(1, int(s.n) / 2)
+		s.n = int(s.n) - take
+		if s.n <= 0:
+			inv.slots[i] = {}
+		took = true
+	if took:
+		_send_inv(best)
+		_bcast("toast", ["Haydutlar ortak depodan çaldı!"])
+
+func on_kill(attacker: int, type: String) -> void:
+	var k: Dictionary = village.get("kills", {})
+	k[type] = int(k.get(type, 0)) + 1
+	village.kills = k
+	if type == "bandit":
+		village.rep = int(village.get("rep", 0)) + 2
+	_bcast("set_village", [village])
+
+@rpc("authority", "reliable")
+func set_village(v: Dictionary) -> void:
+	village = v
+	if hud and hud.has_method("on_village_changed"):
+		hud.on_village_changed()
+
+func _give_reward(peer: int, r: Dictionary) -> void:
+	var inv: Inventory = inventories[inv_key(peer)]
+	var items: Dictionary = r.get("items", {})
+	for k in items:
+		var left := inv.add(k, int(items[k]))
+		if left > 0:
+			_toast_to(peer, "Çanta dolu: %s yere düştü.", [ItemDB.ITEMS[k].name])
+	if not items.is_empty():
+		_gain_to(peer, items)
+	village.rep = int(village.get("rep", 0)) + int(r.get("rep", 0))
+	if r.has("unlock"):
+		village.flags[r.unlock] = true
+		var names := []
+		for b in ItemDB.BUILDABLES:
+			if ItemDB.BUILDABLES[b].get("unlock", "") == r.unlock:
+				names.append(ItemDB.BUILDABLES[b].name)
+		for nm in names:
+			_bcast("toast", ["Yeni yapı öğrenildi: %s", [nm]])
+	if r.has("villager"):
+		village.villagers[r.villager] = true
+		_bcast("toast", ["%s köyüne taşındı.", [Quests.PEOPLE[r.villager].name]])
+	if r.has("flag"):
+		village.flags[r.flag] = true
+
+## Talk actions: "main" (elder's story), "side" (errand), "recruit".
+@rpc("any_peer", "reliable")
+func request_quest(id: String, action: String) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	if not pinfo.has(peer) or not Quests.PEOPLE.has(id):
+		return
+	var pn := player_node(peer)
+	var np: Variant = npcs.position_of(id)
+	if pn == null or np == null or pn.global_position.distance_to(np) > 8.0:
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	match action:
+		"main":
+			var q := Quests.main_quest(village)
+			if Quests.PEOPLE[id].role != "elder" or not Quests.ready(q, village, inv, structures):
+				return
+			inv.remove_all(q.need.get("items", {}))
+			village.quest = int(village.get("quest", 0)) + 1
+			_give_reward(peer, q.reward)
+			_bcast("toast", ["Görev tamamlandı: %s", [q.title]])
+		"side":
+			if not Quests.SIDE.has(id):
+				return
+			var q: Dictionary = Quests.SIDE[id]
+			if not Quests.ready(q, village, inv, structures):
+				return
+			inv.remove_all(q.need.get("items", {}))
+			village.side[id] = int(village.side.get(id, 0)) + 1
+			_give_reward(peer, q.reward)
+			_toast_to(peer, "Görev tamamlandı: %s", [q.title])
+		"recruit":
+			var p: Dictionary = Quests.PEOPLE[id]
+			if not p.has("recruit_rep") or village.villagers.has(id) \
+					or int(village.rep) < int(p.recruit_rep) or Quests.free_beds(village, structures) <= 0:
+				return
+			village.villagers[id] = true
+			_bcast("toast", ["%s köyüne taşındı.", [p.name]])
+		_:
+			return
+	_send_inv(inv_key(peer))
+	_bcast("set_village", [village])
+	_bcast("play_sfx_at", ["build", pn.global_position])
+
+@rpc("any_peer", "reliable")
+func request_trade(i: int) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	if not pinfo.has(peer) or i < 0 or i >= ItemDB.TRADES.size():
+		return
+	var t: Dictionary = ItemDB.TRADES[i]
+	var pn := player_node(peer)
+	var np: Variant = npcs.position_of("kubaba")
+	if pn == null or np == null or pn.global_position.distance_to(np) > 8.0:
+		return
+	if int(village.get("rep", 0)) < int(t.get("rep", 0)):
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	if not inv.remove_all(t.give):
+		return
+	for k in t.get:
+		inv.add(k, int(t.get[k]))
+	_send_inv(inv_key(peer))
+	_gain_to(peer, t.get)
+
+# ------------------------------------------------------------------ drag & drop
+
+func _shared_key(k: String) -> bool:
+	return (k.begins_with("s:") or k.begins_with("f:")) and inventories.has(k)
+
+## Fires take only fuel and food.
+func _accepts(key: String, id: String) -> bool:
+	return not key.begins_with("f:") or id in ["wood", "raw_meat", "cooked_meat"]
+
+## Move a stack from one slot to another: into an empty slot, onto the same
+## item (merge up to the stack size), or swap the two.
+@rpc("any_peer", "reliable")
+func request_move(from_key: String, from_i: int, to_key: String, to_i: int) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	if not pinfo.has(peer):
+		return
+	var mine := inv_key(peer)
+	for k in [from_key, to_key]:
+		if k != mine and not _shared_key(k):
+			return
+	var src: Inventory = inventories.get(from_key)
+	var dst: Inventory = inventories.get(to_key)
+	if src == null or dst == null or from_i < 0 or to_i < 0 or from_i >= src.size or to_i >= dst.size:
+		return
+	if from_key == to_key and from_i == to_i:
+		return
+	var a: Dictionary = src.slots[from_i]
+	var b: Dictionary = dst.slots[to_i]
+	if a.is_empty() or not _accepts(to_key, a.id):
+		return
+	if b.is_empty():
+		dst.slots[to_i] = a
+		src.slots[from_i] = {}
+	elif b.id == a.id:
+		var room := ItemDB.stack_size(a.id) - int(b.n)
+		var put := mini(room, int(a.n))
+		b.n = int(b.n) + put
+		a.n = int(a.n) - put
+		if int(a.n) <= 0:
+			src.slots[from_i] = {}
+	else:
+		if not _accepts(from_key, b.id):
+			return
+		dst.slots[to_i] = a
+		src.slots[from_i] = b
+	_send_inv(from_key)
+	if to_key != from_key:
+		_send_inv(to_key)

@@ -9,7 +9,7 @@ extends RefCounted
 ##   * river running north-south, meandering (river_x)
 ##   * mountains rising at the map edge
 
-const HALF := 256          ## map spans -HALF..HALF on X and Z
+const HALF := 384          ## map spans -HALF..HALF on X and Z
 const RES := 1.0           ## height sample spacing (m)
 const N := HALF * 2 + 1    ## samples per side
 const CHUNK := 64          ## chunk size in metres
@@ -17,6 +17,8 @@ const WATER := 3.0         ## river surface height
 const SETTLEMENT := Vector2(-70, 60)
 const SETTLEMENT_H := 9.0
 const ROCKY := Vector2(120, -105)
+const NOMAD := Vector2(-190, -60)   ## nomad camp (quest givers, villagers to recruit)
+const NOMAD_H := 11.0
 
 var seed := 0
 var heights := PackedFloat32Array()
@@ -62,10 +64,15 @@ func _height_fn(x: float, z: float) -> float:
 	h += (_ridge.get_noise_2d(x, z) * 0.5 + 0.5) * 30.0 * w
 	# Mountains at the edge keep players inside the region.
 	var e := maxf(absf(x), absf(z))
-	h += smoothstep(195.0, HALF, e) * 45.0
+	h += smoothstep(HALF - 60.0, HALF, e) * 45.0
+	# No dry hollows below the river level: water only exists in the river.
+	h = maxf(h, WATER + 1.3 + _detail.get_noise_2d(x, z) * 0.3)
 	# Settlement plateau.
 	var ds := Vector2(x, z).distance_to(SETTLEMENT)
 	h = lerpf(SETTLEMENT_H + _detail.get_noise_2d(x, z) * 0.25, h, smoothstep(38.0, 70.0, ds))
+	# Nomad camp meadow.
+	var dn := Vector2(x, z).distance_to(NOMAD)
+	h = lerpf(NOMAD_H + _detail.get_noise_2d(x, z) * 0.3, h, smoothstep(26.0, 55.0, dn))
 	# River valley and channel.
 	var d := river_dist(x, z)
 	h = lerpf(WATER + 1.4 + _detail.get_noise_2d(x, z) * 0.4, h, smoothstep(14.0, 48.0, d))
@@ -98,6 +105,9 @@ func slope_at(x: float, z: float) -> float:
 
 func is_water(x: float, z: float) -> bool:
 	return river_dist(x, z) < 10.0 and height_at(x, z) < WATER + 0.2
+
+func in_nomad_camp(x: float, z: float, margin := 0.0) -> bool:
+	return Vector2(x, z).distance_to(NOMAD) < 24.0 + margin
 
 func in_settlement(x: float, z: float, margin := 0.0) -> bool:
 	return Vector2(x, z).distance_to(SETTLEMENT) < 48.0 + margin

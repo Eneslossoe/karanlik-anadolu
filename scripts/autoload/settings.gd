@@ -67,6 +67,7 @@ var auto_sprint := true
 const TOUCH_LAYOUT_VERSION := 2
 
 func _ready() -> void:
+	_immersive()
 	load_settings()
 	if preset == "" or not PRESETS.has(preset) or (is_mobile() and not preset.begins_with("mobile")):
 		preset = "mobile_med" if is_mobile() else "pc_high"
@@ -145,6 +146,17 @@ func apply_audio() -> void:
 		if i >= 0:
 			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(pair[1], 0.0001)))
 			AudioServer.set_bus_mute(i, pair[1] <= 0.001)
+
+## Android: hide the status and navigation bars (Godot 4.4 maps fullscreen to
+## immersive mode). Re-applied when the app regains focus, because the system
+## brings the bars back after the keyboard or a notification shade.
+func _immersive() -> void:
+	if OS.get_name() == "Android":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED]:
+		_immersive.call_deferred()
 
 static func is_mobile() -> bool:
 	return OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")

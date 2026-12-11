@@ -34,6 +34,17 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	multiplayer.server_disconnected.connect(_on_server_lost)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.peer_connected.connect(_relax_timeout)
+
+## Building the world blocks the main thread for a few seconds on slow phones;
+## ENet's default (about 5 s) would drop the connection meanwhile.
+func _relax_timeout(id: int) -> void:
+	var mp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if mp == null:
+		return
+	var p := mp.get_peer(id)
+	if p:
+		p.set_timeout(64, 30000, 60000)
 
 ## Starts a session. `open_to_lan` false = single player (joins are refused,
 ## can be opened later with set_open()).

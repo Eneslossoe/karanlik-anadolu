@@ -50,6 +50,8 @@ var _ghost: Node3D
 var _ghost_rot := 0.0
 var _ghost_ok := false
 var _ghost_pos := Vector3.ZERO
+var _ghost_final_rot := 0.0
+var _ghost_shown_ok := -1
 
 func _ready() -> void:
 	is_local = peer_id == Game.my_id()
@@ -182,7 +184,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 		_air_vy = minf(_air_vy, velocity.y)
 	# Wading slows you down.
-	if global_position.y < TerrainGen.WATER - 0.3:
+	if _in_river(0.3):
 		velocity.x *= 0.6
 		velocity.z *= 0.6
 	move_and_slide()
@@ -192,7 +194,7 @@ func _physics_process(delta: float) -> void:
 	_action_t = maxf(0.0, _action_t - delta)
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	_footsteps(hspeed * delta, true)
-	var in_water := global_position.y < TerrainGen.WATER - 0.6
+	var in_water := _in_river(0.6)
 	visual.animate(delta, hspeed, is_on_floor(), _action_t, in_water, crouching)
 	_update_held()
 	_update_target()
@@ -208,6 +210,12 @@ func _physics_process(delta: float) -> void:
 	if _stats_t <= 0.0 and Game.world and not Game.is_server():
 		_stats_t = 3.0
 		Game.world.report_stats.rpc_id(1, stats)
+
+## True when standing in the river deeper than `depth` (only the river holds water).
+func _in_river(depth: float) -> bool:
+	if Game.world == null or global_position.y > TerrainGen.WATER - depth:
+		return false
+	return Game.world.tg.river_dist(global_position.x, global_position.z) < 13.0
 
 func _survival(delta: float, sprinting: bool) -> void:
 	var mult := 1.6 if sprinting else 1.0
@@ -281,7 +289,8 @@ func _footsteps(dist: float, on_floor: bool) -> void:
 	else:
 		Sfx.play_at(id, p, db + 4.0)
 
-const HELD_IDS := ["stone_axe", "stone_pick", "spear", "knife", "bow"]
+## Better tools first: the automatic choice takes the first one carried.
+const HELD_IDS := ["bronze_axe", "stone_axe", "bronze_pick", "stone_pick", "bronze_sword", "spear", "knife", "bow"]
 
 ## Shows the tool that fits what you are looking at (axe for trees, pick for
 ## rock), otherwise the best weapon you carry.
@@ -297,7 +306,7 @@ func _update_held() -> void:
 		for id in HELD_IDS:
 			if inv.count(id) > 0 and (tool == "" or ItemDB.ITEMS[id].get("tool", "") == tool):
 				want = id
-				if tool != "" or id in ["spear", "knife"]:
+				if tool != "" or id in ["bronze_sword", "spear", "knife"]:
 					break
 		# The hotbar choice wins unless a resource needs a different tool.
 		if equip_pref != "" and (tool == "" or ItemDB.ITEMS[equip_pref].get("tool", "") == tool \
@@ -373,8 +382,13 @@ func interact() -> void:
 func start_build(type: String) -> void:
 	cancel_build()
 	build_type = type
-	_ghost = AssetLibrary.instance(ItemDB.BUILDABLES[type].model)
+	_ghost = Buildings.make_model(type)
 	get_parent().add_child(_ghost)
+	for l in _ghost.find_children("*", "Light3D", true, false):
+		l.visible = false
+	for gi in _ghost.find_children("*", "GeometryInstance3D", true, false):
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ghost_shown_ok = -1
 	_update_ghost()
 
 func cancel_build() -> void:
@@ -390,33 +404,37 @@ func _update_ghost() -> void:
 	var hit := _ray(7.0)
 	if not hit.is_empty() and hit.position.distance_to(global_position) < 7.0:
 		p = hit.position
-	p.y = w.tg.height_at(p.x, p.z)
+	var sn: Array = Buildings.snap(w.structures, build_type, p, _yaw + _ghost_rot)
+	p = sn[0]
+	_ghost_final_rot = sn[1]
+	p.y = Buildings.fit(w.tg, build_type, p, _ghost_final_rot).x
 	_ghost_pos = p
-	_ghost.global_transform = Transform3D(Basis(Vector3.UP, _yaw + _ghost_rot), p)
+	_ghost.global_transform = Transform3D(Basis(Vector3.UP, _ghost_final_rot), p)
 	var inv: Inventory = w.my_inventory()
-	_ghost_ok = w.build_blocker(build_type, p) == "" and inv != null and inv.has_all(ItemDB.BUILDABLES[build_type].cost)
+	_ghost_ok = w.build_blocker(build_type, p, _ghost_final_rot) == "" and inv != null \
+		and inv.has_all(ItemDB.BUILDABLES[build_type].cost)
+	if int(_ghost_ok) == _ghost_shown_ok:
+		return
+	_ghost_shown_ok = int(_ghost_ok)
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = Color(0.3, 1.0, 0.4, 0.4) if _ghost_ok else Color(1.0, 0.25, 0.2, 0.4)
 	for gi in _ghost.find_children("*", "GeometryInstance3D", true, false):
 		gi.material_override = m
-		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for l in _ghost.find_children("*", "Light3D", true, false):
-		l.visible = false
 
 func confirm_build() -> void:
 	if build_type == "":
 		return
 	var w: World = Game.world
-	var reason := w.build_blocker(build_type, _ghost_pos)
+	var reason := w.build_blocker(build_type, _ghost_pos, _ghost_final_rot)
 	if reason != "":
 		Game.toast(reason)
 		return
 	if not w.my_inventory().has_all(ItemDB.BUILDABLES[build_type].cost):
 		Game.toast("Malzeme yetersiz: %s", [ItemDB.cost_text(ItemDB.BUILDABLES[build_type].cost)])
 		return
-	w._to_server("request_build", [build_type, _ghost_pos, _yaw + _ghost_rot])
+	w._to_server("request_build", [build_type, _ghost_pos, _ghost_final_rot])
 	play_action()
 	cancel_build()
 
