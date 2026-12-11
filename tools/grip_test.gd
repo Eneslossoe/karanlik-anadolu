@@ -1,10 +1,13 @@
 extends SceneTree
-## Renders the character holding a spear with grip-axis variants (dev tool).
+## Dev tool: renders the character holding items, front and side views.
+## Usage: --script tools/grip_test.gd -- OUTDIR item1,item2
 func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	var out: String = OS.get_cmdline_user_args()[0]
+	var args := OS.get_cmdline_user_args()
+	var out: String = args[0]
+	var items: Array = Array(args[1].split(",")) if args.size() > 1 else ["knife"]
 	var vp := root
 	vp.size = Vector2i(900, 700)
 	var env := WorldEnvironment.new()
@@ -21,7 +24,7 @@ func _run() -> void:
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	for clip in ["armed_idle", "walk"]:
-		for item in ["knife"]:
+		for item in items:
 			var cm := CharacterModel.new()
 			cm.outfit = "hunter"
 			root.add_child(cm)

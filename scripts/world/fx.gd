@@ -105,7 +105,11 @@ static func _shatter(node: Node3D) -> void:
 		rb.collision_layer = 0
 		rb.collision_mask = 1
 		rb.mass = 4.0
-		var s := size * randf_range(0.28, 0.42)
+		rb.continuous_cd = true
+		rb.linear_damp = 0.6
+		rb.angular_damp = 1.5
+		rb.add_to_group("fx_piece")
+		var s := size * randf_range(0.34, 0.5)
 		var id: String = pieces[i % pieces.size()]
 		var m := AssetLibrary.instance(id)
 		if id.begins_with("Pebble"):
@@ -113,11 +117,17 @@ static func _shatter(node: Node3D) -> void:
 		m.scale = Vector3.ONE * s
 		rb.add_child(m)
 		var cs := CollisionShape3D.new()
-		var sph := SphereShape3D.new()
-		sph.radius = maxf(0.12, 0.45 * size * 0.4)
-		cs.shape = sph
-		cs.position.y = sph.radius
+		var bx := BoxShape3D.new()
+		var e := maxf(0.22, 0.75 * s)
+		bx.size = Vector3(e, e * 0.7, e)
+		cs.shape = bx
+		cs.position.y = e * 0.35
 		rb.add_child(cs)
+		var pm := PhysicsMaterial.new()
+		pm.friction = 1.0
+		pm.rough = true
+		pm.bounce = 0.15
+		rb.physics_material_override = pm
 		var a := TAU * i / n + randf_range(-0.3, 0.3)
 		var off := Vector3(cos(a), 0, sin(a)) * 0.45 * size
 		parent.add_child(rb)
@@ -143,10 +153,11 @@ static func _pop(node: Node3D, type: String) -> void:
 ## Fade every mesh of `node` and let it sink a little, then free it.
 static func _fade_out(node: Node3D, tw: Tween, time: float, sink: float) -> void:
 	var meshes := node.find_children("*", "GeometryInstance3D", true, false)
-	var y0 := 0.0
+	# Lambdas capture locals by value: keep the start height in a shared dict.
+	var st := {"y0": 0.0}
 	tw.tween_callback(func() -> void:
 		if is_instance_valid(node):
-			y0 = node.global_position.y)
+			st.y0 = node.global_position.y)
 	tw.tween_method(func(t: float) -> void:
 		if not is_instance_valid(node):
 			return
@@ -156,7 +167,7 @@ static func _fade_out(node: Node3D, tw: Tween, time: float, sink: float) -> void
 				(m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if t > 0.6 \
 					else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		var gp := node.global_position
-		gp.y = y0 - sink * t
+		gp.y = float(st.y0) - sink * t
 		node.global_position = gp, 0.0, 1.0, time)
 	tw.tween_callback(node.queue_free)
 

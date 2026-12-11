@@ -8,6 +8,8 @@ MÖ 1200, Hitit çöküşü sonrası Anadolu. 1–4 oyunculu, açık dünya, co-
 
 **v0.3 (mobil odaklı):** yeniden tasarlanmış HUD (durum çubukları, pusula, saat, hedef kartı, toplanan eşya bildirimleri, 6 yuvalı hızlı çubuk); sekmeli envanter / üretim / beceri / hedef pencereleri; eşya ikonları; 11 adımlı rehber hedefler; yay ve ok; geceleri avlanan kurtlar; bayılma ekranı; yükleme ekranı ve ipuçları; uygulama ikonu ve açılış ekranı; tamamen yeniden yazılan çoklu dokunmatik kontroller ve Android geri tuşu.
 
+**v0.4 (yerleşim ve köy):** batıda bir göçer obası; obabaşı, tüccar, avcı, çömlekçi ve işçilerden görev, takas ve köye katılım; kendi köyün (kerpiç ev, çit, taş duvar, kafes tuzak), köylülerin ortak depoya çalışması ve yiyecek ihtiyacı; gece haydut baskınları; kamp ateşi envanteri (odun yakıt, çiğ et kendiliğinden pişer); sürükle-bırak envanter ve hızlı çubuk; tunç balta/kazma/kılıç; devrilen ağaçlar ve parçalanan kayalar; eğimde oturan, içinden geçilemeyen yapılar; 768 m harita; Kenney RPG dokuları ve Cinzel/Alegreya yazı tipleriyle yeni arayüz; Android'de tam ekran.
+
 - Kurulum, kontroller, testler: [docs/SETUP_TEST.md](docs/SETUP_TEST.md)
 - Asset kaynakları ve lisanslar: [docs/ASSETS.md](docs/ASSETS.md)
 - Eksikler: [docs/TODO.md](docs/TODO.md)

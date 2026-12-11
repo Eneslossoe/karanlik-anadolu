@@ -41,6 +41,9 @@ func _ready() -> void:
 	elif a.has("--mp-client"):
 		_test = "mp-client"
 		_run_mp_client()
+	elif a.has("--fx-shots"):
+		_test = "fx-shots"
+		_run_fx_shots(Game.arg_value("--fx-shots", "user://shots"))
 	elif a.has("--ui-shots"):
 		_test = "ui-shots"
 		_run_ui_shots(Game.arg_value("--ui-shots", "user://shots"))
@@ -637,6 +640,60 @@ func _run_ui_shots(dir: String) -> void:
 	await _wait(0.2)
 	await _ui_shot(dir, "death")
 	_finish("UI_SHOTS")
+
+## Dev: frames of a tree falling, a rock breaking, a bronze sword and a raid.
+func _run_fx_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	Settings.player_name = "Kamera"
+	_start_host("fx_tmp", 4242)
+	await _wait(1.0)
+	var me: Player = Game.local_player
+	world.hud.visible = false
+	world.time_of_day = 10.0
+	for kind in ["common", "rock"]:
+		var id := _nearest_resource(Vector3(-40, 0, 60), kind)
+		var r: Dictionary = world.resources[id]
+		var cam_p: Vector3 = r.p + Vector3(5.5, 0, 6.5)
+		cam_p.y = world.tg.height_at(cam_p.x, cam_p.z) + 0.5
+		me.global_position = cam_p
+		me._yaw = atan2(-(r.p.x - cam_p.x), -(r.p.z - cam_p.z))
+		me._pitch = -0.1 if kind == "common" else -0.25
+		me._set_view(false)
+		world.chunks.force_load_around(cam_p)
+		await _wait(2.0)
+		var hp := int(world.RES_TYPES[r.t].hp)
+		world.set_resource(id, hp - 1)
+		await _wait(0.05)
+		if not Game.user_args().has("--probe"):
+			await _ui_shot(dir, "%s_0_hit" % kind)
+		world.set_resource(id, 0)
+		if Game.user_args().has("--probe"):
+			for k in 8:
+				await _wait(0.5)
+				var ys := []
+				for pc in get_tree().get_nodes_in_group("fx_piece"):
+					var gp: Vector3 = pc.global_position
+					ys.append("%.2f/%.1f" % [gp.y - world.tg.height_at(gp.x, gp.z), Vector2(gp.x - r.p.x, gp.z - r.p.z).length()])
+				print("[FX] t=%.1f pieces %s" % [k * 0.5 + 0.5, ys])
+			continue
+		for t in [0.5, 1.2, 2.2, 5.0]:
+			await _wait(t - (0.0 if t == 0.5 else 0.0))
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [dir, kind, str(t)])
+	if Game.user_args().has("--probe"):
+		_finish("FX_PROBE")
+		return
+	# Bronze sword, third person.
+	world.my_inventory().add("bronze_sword", 1)
+	me._set_view(true)
+	me.equip("bronze_sword")
+	await _ui_shot(dir, "sword")
+	# Raid: bandits coming at the camera.
+	var c := me.global_position + Vector3(0, 0, -25)
+	world._start_raid(c)
+	await _wait(3.0)
+	await _ui_shot(dir, "raid")
+	_finish("FX_SHOTS")
 
 func _ui_shot(dir: String, name: String) -> void:
 	await _wait(0.6)

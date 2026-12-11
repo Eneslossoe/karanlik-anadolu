@@ -16,7 +16,11 @@
 | `assets/ui/icons/` | Kenney – Mobile Controls ve Game Icons (opengameart.org kopyaları) | CC0 1.0 (`LICENSE_Kenney*.txt`) | Dokunmatik butonlar, menü ve HUD ikonları |
 | `assets/ui/items/` | Oyunun kendi modellerinden `--icons` moduyla render edildi (`scripts/ui/icon_renderer.gd`) | Proje (kaynak modeller CC0 / kullanıcıya ait) | Envanter, hızlı çubuk, üretim ve bildirim ikonları |
 | `icon.png`, `assets/ui/icon_*.png`, `assets/ui/splash.png` | Eşya ikonları ve menü arka planından birleştirildi | Proje | Uygulama ikonu (Android adaptif ikon dahil) ve açılış ekranı |
+| `assets/ui/rpg/` | Kenney – UI Pack RPG Expansion (opengameart.org "ui-pack-rpg-extension", 2× büyütüldü) ve Kenney – Fantasy UI Borders ile üretilen çerçeveler (`window`, `card`, `slot`, `slot_hl`, `hud`). `bar_fill.png`: sarı çubuğun gri tonlu hâli (renk kodda veriliyor) | CC0 1.0 (`LICENSE_Kenney*.txt`) | Pencereler, kartlar, butonlar, sekmeler, eşya yuvaları, durum çubukları |
+| `assets/ui/fonts/` | Cinzel (Natanael Gama), Alegreya Sans (Huerta Tipográfica), Google Fonts | SIL OFL 1.1 (`OFL_*.txt`) | Başlıklar (Cinzel), metin (Alegreya Sans) |
 | `assets/models/quaternius/animals/Wolf.glb` | Quaternius – Animal Pack Vol.2 (opengameart.org, FBX → GLB) | CC0 1.0 | Kurt (idle, walking) |
+
+Oyuncu yapıları (kerpiç ev, çit, taş duvar, kafes tuzak) ve göçer obası (tezgâhlar, arabalar, sancaklar, kazan, çömlekler) Quaternius Village/Props kitlerinin parçalarından kodla birleştiriliyor (`scripts/world/buildings.gd`, `World._build_nomad_camp`). Tunç aletler, Medieval Weapons modellerinin metal kısımları tunç rengine boyanarak çiziliyor. Haydutlar ve oba halkı oyuncu karakter modelleriyle yapılıyor.
 
 ## Değiştirilen dosyalar
 - `nature/Leaves_TwistedTree_Olive.png`: Quaternius'un kırmızı `Leaves_TwistedTree_C` dokusunun zeytin yeşiline boyanmış hâli. `TwistedTree_*.gltf` ve `Bush_Common.gltf` bu dokuyu kullanacak şekilde düzenlendi (CC0 olduğu için serbest).

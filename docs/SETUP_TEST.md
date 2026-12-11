@@ -63,7 +63,8 @@ Yaban koyunu, yaban domuzu, yaban sığırı ve yaban atı sürü hâlinde dola�
 
 ## Otomatik testler
 ```
-# Tek oyunculu duman testi (24 kontrol: dünya, toplama, üretim, yeme, inşa, avlanma/kesme/pişirme, depo, kayıt/yükleme)
+# Tek oyunculu duman testi (35 kontrol: dünya, toplama, üretim, yeme, inşa, avlanma/kesme/pişirme, depo,
+# sürükle-bırak, ateşte pişirme, oba görevi, takas, kilitli/açık ev, tuzak, baskın, kayıt/yükleme)
 godot --headless --path . -- --smoke --no-hud
 
 # 1 host + 3 istemci, headless (GODOT ve LOG_DIR ortam değişkenleri)
@@ -74,7 +75,7 @@ godot --path . -- --shots /tmp/shots
 # Ana menü sayfaları, Türkçe ve İngilizce
 godot --path . -- --menu-shots /tmp/menu
 ```
-Son durum (v0.2.0): duman testi 24/24 GEÇTİ. Çok oyunculu test GEÇTİ: host 12/12, her istemci 9/9. İstemci testi ağ taramasıyla oyunu bulup **oda koduyla** katılıyor. Bütün süreçler aynı makinede koştu; ayrı cihazlarla gerçek Wi-Fi testi yapılmadı.
+Son durum (v0.4.0): duman testi 35/35 GEÇTİ. Çok oyunculu test GEÇTİ: host 12/12, her istemci 9/9. İstemci testi ağ taramasıyla oyunu bulup **oda koduyla** katılıyor. Bütün süreçler aynı makinede koştu; ayrı cihazlarla gerçek Wi-Fi testi yapılmadı.
 Windows .exe ve APK **gerçek cihazda test edilmedi**: yalnızca üretildiler ve APK imzası doğrulandı.
 
 ## Asset hattı
