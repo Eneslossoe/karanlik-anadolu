@@ -32,7 +32,7 @@ const BUILDABLES := {
 	"campfire": {"name": "Kamp Ateşi", "cost": {"wood": 5, "stone": 6}, "model": "campfire",
 		"radius": 1.0},
 	"shelter":  {"name": "Barınak",    "cost": {"wood": 14, "fiber": 6}, "model": "shelter",
-		"radius": 2.2},
+		"radius": 1.8},
 	"storage":  {"name": "Ortak Depo", "cost": {"wood": 10, "fiber": 4}, "model": "storage",
 		"radius": 1.2},
 }

@@ -16,7 +16,8 @@ const MODELS := {
 	"bed_cot": "res://assets/models/meshy/bed_cot.glb",
 	"mountain_peak": "res://assets/models/meshy/mountain_peak.glb",
 	"horse": "res://assets/models/meshy/horse.glb",
-	"storage": "res://assets/models/meshy/crates_barrel.glb",
+	"storage": "res://assets/models/quaternius/props/Chest_Wood.gltf",
+	"shelter": "res://assets/models/quaternius/props/Stall_Empty.gltf",
 	# User supplied (Tripo) models.
 	"mushroom": "res://assets/models/user/mushroom.glb",
 	"ogre": "res://assets/models/user/ogre.glb",
@@ -24,6 +25,10 @@ const MODELS := {
 }
 
 const QUATERNIUS := "res://assets/models/quaternius/nature/%s.gltf"
+## Searched in order for an asset id: <dir>/<id>.gltf, then .fbx.
+const PACK_DIRS := ["res://assets/models/quaternius/nature", "res://assets/models/quaternius/village",
+	"res://assets/models/quaternius/props", "res://assets/models/quaternius/ruins",
+	"res://assets/models/quaternius/survival"]
 
 ## Visual variants per resource / decoration type (Quaternius Stylized Nature, CC0).
 const VARIANTS := {
@@ -53,6 +58,45 @@ const DECOR := {
 	"Pebble_Round_3": {"density": 0.004, "scale": 1.0, "range": 40.0},
 }
 
+static var _path_cache := {}
+
+static func pack_path(id: String) -> String:
+	if _path_cache.has(id):
+		return _path_cache[id]
+	var found := ""
+	for d in PACK_DIRS:
+		for ext in [".gltf", ".fbx", ".glb"]:
+			if ResourceLoader.exists(d + "/" + id + ext):
+				found = d + "/" + id + ext
+				break
+		if found != "":
+			break
+	_path_cache[id] = found
+	return found
+
+static func exists(id: String) -> bool:
+	return MODELS.has(id) or pack_path(id) != ""
+
+static var _mesh_cache := {}
+
+## All meshes of a model with their transform relative to the model root.
+## Used for MultiMesh batching of repeated pieces.
+static func meshes_of(id: String) -> Array:
+	if _mesh_cache.has(id):
+		return _mesh_cache[id]
+	var out := []
+	var n := instance(id)
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var xf := Transform3D()
+		var cur: Node = mi
+		while cur != n and cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+			cur = cur.get_parent()
+		out.append([mi.mesh, xf])
+	n.free()
+	_mesh_cache[id] = out
+	return out
+
 static func model_for(type: String, variant: int) -> String:
 	var v: Array = VARIANTS.get(type, [type])
 	return v[variant % v.size()]
@@ -68,8 +112,8 @@ static func instance(id: String) -> Node3D:
 		var n: Node3D = _cache[id].instantiate()
 		n.name = id
 		return n
-	var qp := QUATERNIUS % id
-	if ResourceLoader.exists(qp):
+	var qp := pack_path(id)
+	if qp != "":
 		if not _cache.has(id):
 			_cache[id] = load(qp)
 		var q: Node3D = _cache[id].instantiate()
@@ -119,9 +163,6 @@ static func mat(color: Color, rough := 0.9, triplanar_scale := 0.5) -> StandardM
 	# Stylized: flat colour with a faint large-scale variation.
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
-	m.albedo_texture = noise_tex()
-	m.uv1_triplanar = true
-	m.uv1_scale = Vector3.ONE * triplanar_scale * 0.15
 	m.roughness = maxf(rough, 0.85)
 	m.metallic_specular = 0.2
 	return m
@@ -164,13 +205,14 @@ static func _ph_bush() -> Node3D:
 static func _ph_campfire() -> Node3D:
 	var root := Node3D.new()
 	root.name = "campfire"
-	var stone := mat(Color(0.45, 0.44, 0.42), 0.95, 2.0)
-	var sm := SphereMesh.new()
-	sm.radius = 0.16
-	sm.height = 0.22
-	for i in 10:
-		var a := TAU * i / 10.0
-		root.add_child(_mi(sm, stone, Vector3(cos(a) * 0.55, 0.06, sin(a) * 0.55), Vector3(0, a, 0)))
+	# Stone ring: Quaternius pebbles.
+	for i in 9:
+		var a := TAU * i / 9.0
+		var peb := instance("Pebble_Round_%d" % (i % 5 + 1))
+		peb.position = Vector3(cos(a) * 0.6, 0, sin(a) * 0.6)
+		peb.rotation.y = a
+		peb.scale = Vector3.ONE * 2.0
+		root.add_child(peb)
 	var wood := mat(Color(0.32, 0.22, 0.13), 0.95, 3.0)
 	var log := CylinderMesh.new()
 	log.top_radius = 0.06

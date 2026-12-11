@@ -38,6 +38,11 @@ func _ready() -> void:
 		# Surface 0 is the body (M_Main) -> outfit colour; joints keep their colour.
 		if mi.mesh and mi.mesh.get_surface_count() > 0:
 			mi.set_surface_override_material(0, tint)
+		if mi.mesh and mi.mesh.get_surface_count() > 1:
+			var joints := StandardMaterial3D.new()
+			joints.albedo_color = Color(0.3, 0.22, 0.15)  # leather wraps
+			joints.roughness = 0.9
+			mi.set_surface_override_material(1, joints)
 	var aps := m.find_children("*", "AnimationPlayer", true, false)
 	if aps.is_empty():
 		return

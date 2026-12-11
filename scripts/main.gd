@@ -37,6 +37,9 @@ func _ready() -> void:
 	elif a.has("--mp-host"):
 		_test = "mp-host"
 		_run_mp_host(int(Game.arg_value("--mp-host", "3")))
+	elif a.has("--shots"):
+		_test = "shots"
+		_run_shots(Game.arg_value("--shots", "user://shots"))
 	elif a.has("--mp-client"):
 		_test = "mp-client"
 		_run_mp_client()
@@ -408,3 +411,31 @@ func _run_mp_client() -> void:
 	_check("remote_states_received", others_moving == 3, str(others_moving))
 	await _wait(15.0)
 	_finish("MP_CLIENT")
+
+## Renders a few reference screenshots (needs a GPU or software Vulkan).
+func _run_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	Settings.player_name = "Kamera"
+	_start_host("shots_tmp", 4242)
+	var me: Player = Game.local_player
+	var views := [
+		["01_tpp_settlement", Vector3(-58, 0, 70), 2.6, -0.25, true, 10.0],
+		["02_fpp_forest_river", Vector3(10, 0, 40), 1.2, -0.08, false, 9.0],
+		["03_rocky_ridge", Vector3(85, 0, -75), 2.2, -0.12, true, 15.0],
+		["04_overview", Vector3(-20, 0, 95), 2.4, -0.35, true, 17.5]]
+	for v in views:
+		var p: Vector3 = v[1]
+		p.y = world.tg.height_at(p.x, p.z) + 0.5
+		me.global_position = p
+		me._yaw = v[2]
+		me._pitch = v[3]
+		me._set_view(v[4])
+		world.time_of_day = v[5]
+		world.chunks.force_load_around(p)
+		await _wait(2.5)
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.save_png("%s/%s.png" % [dir, v[0]])
+		print("[SHOT] ", v[0])
+	DirAccess.remove_absolute(SaveManager.slot_path("shots_tmp"))
+	get_tree().quit()

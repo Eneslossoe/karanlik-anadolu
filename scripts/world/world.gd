@@ -139,11 +139,13 @@ func _build_environment() -> void:
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.8
+	env.ambient_light_color = Color(0.86, 0.8, 0.7)
+	env.ambient_light_sky_contribution = 0.45
+	env.ambient_light_energy = 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
-	env.tonemap_white = 6.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.1
+	env.tonemap_white = 5.0
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.72, 0.8, 0.88)
 	env.fog_density = 0.0016
@@ -364,7 +366,10 @@ func _place_loot() -> void:
 		b.kind = "loot"
 		b.ref = i
 		b.transform = settlement.loot_points[i]
-		b.add_child(AssetLibrary.instance("amphorae"))
+		for e in [["Vase_2", Vector3(0, 0, 0)], ["Vase_4", Vector3(0.55, 0, 0.2)], ["Pot_1", Vector3(-0.5, 0, 0.25)]]:
+			var v := AssetLibrary.instance(e[0])
+			v.position = e[1]
+			b.add_child(v)
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = Vector3(1.6, 1.0, 0.6)
@@ -376,7 +381,10 @@ func _place_loot() -> void:
 	var st := Interactable.new()
 	st.kind = "storage0"
 	st.transform = settlement.storage_point
-	st.add_child(AssetLibrary.instance("crates_barrel"))
+	st.add_child(AssetLibrary.instance("Chest_Wood"))
+	var bar := AssetLibrary.instance("Barrel")
+	bar.position = Vector3(1.0, 0, 0.3)
+	st.add_child(bar)
 	var scs := CollisionShape3D.new()
 	var sbs := BoxShape3D.new()
 	sbs.size = Vector3(1.8, 1.4, 1.8)
@@ -459,7 +467,7 @@ func _update_sun() -> void:
 	var a := (time_of_day - 6.0) / 12.0 * PI
 	var elev := sin(a)
 	sun.rotation = Vector3(-a, deg_to_rad(-35.0), 0.0)
-	var day := clampf(elev * 3.0, 0.0, 1.0)
+	var day := clampf(elev * 4.0 + 0.2, 0.0, 1.0)
 	var warm := 1.0 - clampf(elev * 2.5, 0.0, 1.0)
 	sun.light_energy = day * 1.25
 	sun.light_color = Color(1.0, 0.93, 0.82).lerp(Color(1.0, 0.6, 0.35), warm)
@@ -467,7 +475,7 @@ func _update_sun() -> void:
 	moon.rotation = Vector3(-a + PI, deg_to_rad(20.0), 0.0)
 	moon.light_energy = clampf(-elev * 2.0, 0.0, 1.0) * 0.18
 	moon.visible = moon.light_energy > 0.0
-	env.ambient_light_energy = lerpf(0.12, 0.85, day)
+	env.ambient_light_energy = lerpf(0.3, 1.1, day)
 	env.background_energy_multiplier = lerpf(0.08, 1.0, day)
 	env.fog_light_color = Color(0.68, 0.7, 0.72).lerp(Color(0.85, 0.6, 0.45), warm * day).lerp(Color(0.05, 0.06, 0.09), 1.0 - day)
 
@@ -682,7 +690,7 @@ func set_resource(id: int, hp: int) -> void:
 func set_loot(i: int) -> void:
 	loot_taken[i] = true
 	if loot_nodes.has(i):
-		loot_nodes[i].get_child(0).scale = Vector3(1, 0.98, 1)
+		loot_nodes[i].get_child(0).visible = false  # the big jar has been taken
 
 @rpc("authority", "reliable")
 func spawn_player(id: int, pname: String, bg: String, pos: Vector3, stats: Dictionary) -> void:
@@ -934,16 +942,11 @@ func add_structure(sid: int, d: Dictionary) -> void:
 			cs.shape = cyl
 			cs.position.y = 0.2
 		"shelter":
+			# Covered stall frame: only the canopy blocks, you can walk under it.
 			var bx := BoxShape3D.new()
-			bx.size = Vector3(3.2, 0.3, 0.3)
+			bx.size = Vector3(1.9, 0.25, 1.0)
 			cs.shape = bx
-			cs.position = Vector3(0, 2.3, -1.0)
-			var back := CollisionShape3D.new()
-			var bb := BoxShape3D.new()
-			bb.size = Vector3(0.2, 2.4, 0.2)
-			back.shape = bb
-			back.position = Vector3(-1.4, 1.2, -1.0)
-			body.add_child(back)
+			cs.position = Vector3(0, 2.45, 0)
 		_:
 			var bx := BoxShape3D.new()
 			bx.size = Vector3(1.6, 1.4, 1.6)
