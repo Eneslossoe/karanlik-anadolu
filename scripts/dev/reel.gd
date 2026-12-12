@@ -646,7 +646,7 @@ func _track(delta: float, ids: Array, dist: float, h: float, side: float, snap :
 
 ## A real fight played by the duel bot (the same AI rules as in the game).
 func _fight(type: String, n: int, wpn: String, p: Vector3, dur: float, title: String, sub: String,
-		dist := 4.6, h := 2.3, side := 1.4, defend := 0.0) -> void:
+		dist := 3.7, h := 2.0, side := 1.2, defend := 0.0) -> void:
 	_build_pop()
 	_clear_hostiles(p, 60.0)
 	_place_player(p, 0.0)
@@ -663,6 +663,7 @@ func _fight(type: String, n: int, wpn: String, p: Vector3, dur: float, title: St
 		var a: Dictionary = world.animals.animals[id]
 		if a.t == type and a.state == "charge" and a.target == Game.my_id():
 			ids.append(id)
+	print("[REEL] fight %s: %d foes" % [type, ids.size()])
 	_bot = load("res://scripts/dev/duel_bot.gd").new(me, world)
 	_bot.hold_off = defend
 	add_child(_bot)
@@ -740,7 +741,7 @@ func _shot_cyclops_fight() -> void:
 	var p := _open_spot(Vector3(85, 0, -75), 12.0)
 	await _wait(0.3)
 	await _fight("cyclops", 1, "bronze_sword", p, 9.0, "Kırmızı Uyarı: Kaçın!",
-		"Devlerin ağır darbeleri bloklanmaz — yuvarlan", 6.2, 3.2, 1.8)
+		"Devlerin ağır darbeleri bloklanmaz — yuvarlan", 5.0, 2.6, 1.6)
 
 func _shot_wolves_night() -> void:
 	world.time_of_day = 21.3
@@ -832,14 +833,14 @@ func _fight_at_boss(spawn: Vector3) -> void:
 	_bot = load("res://scripts/dev/duel_bot.gd").new(me, world)
 	add_child(_bot)
 	_cam_on()
-	_track(0.0, ids, 6.4, 2.6, 1.8, true)
+	_track(0.0, ids, 4.8, 2.2, 1.5, true)
 	_caption("TEPEGÖZ", "Üç boss mağarası · son savaş", 5.0)
 	var el := 0.0
 	while el < 7.0:
 		await get_tree().process_frame
 		var dt := get_process_delta_time()
 		el += dt
-		_track(dt, ids, 6.4, 2.6, 1.8)
+		_track(dt, ids, 4.8, 2.2, 1.5)
 		me.stats.health = maxf(me.stats.health, 60.0)
 		me.stats.stamina = maxf(me.stats.stamina, 35.0)
 	_bot.queue_free()
