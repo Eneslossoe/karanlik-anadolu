@@ -6,7 +6,7 @@ Proje Play Store'un 2026 koşullarına göre ayarlandı: **Gradle derlemesi, hed
 | Konu | Durum |
 |---|---|
 | Paket adı | `com.karanlikanadolu.game`. **Play'e ilk yüklemeden sonra değiştirilemez**; istiyorsanız şimdi değiştirin (`export_presets.cfg`, iki Android ön ayarı) |
-| Sürüm | `version/code=5`, `version/name=0.5.0`. Her yüklemede `version/code` bir artırılmalı |
+| Sürüm | `version/code=7`, `version/name=0.7.0`. Her yüklemede `version/code` bir artırılmalı |
 | Hedef / en düşük SDK | 35 / 24 |
 | Paket türü | "Android Play Store" ön ayarı → `.aab`; "Android" ön ayarı → test için `.apk` |
 | Mimari | Yalnızca arm64-v8a (Play 64-bit şartı karşılanıyor) |

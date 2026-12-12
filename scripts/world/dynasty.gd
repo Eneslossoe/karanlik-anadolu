@@ -166,7 +166,7 @@ static func mood_mult(v: Dictionary) -> float:
 	return 0.7 + float(m) / 200.0
 
 static func _roll(x: float) -> int:
-	return int(floor(x + randf() * fmod(x, 1.0) + 0.0001)) if x > 0.0 else 0
+	return int(floor(x + randf())) if x > 0.0 else 0
 
 ## One working hour of every employed villager. Returns true if the store changed.
 static func work_hour(w: World, store: Inventory, h: int) -> bool:

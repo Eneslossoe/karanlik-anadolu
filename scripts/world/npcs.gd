@@ -187,6 +187,10 @@ func _simulate(delta: float) -> void:
 					if villager and not night and roll < 0.6:
 						n.state = "work"
 						n.timer = _rng.randf_range(8, 16)
+						var sid := int(world.village.get("work", {}).get(id, -1))
+						if world.structures.has(sid):
+							var to: Vector3 = world.structures[sid].p - n.p
+							n.yaw = atan2(to.x, to.z)
 					elif not villager and roll < 0.25:
 						n.state = "sit"
 						n.timer = _rng.randf_range(10, 20)
@@ -227,11 +231,35 @@ func _apply(id: String) -> void:
 	var spd := 1.5 if n.state == "walk" else 0.0
 	match n.state:
 		"work":
-			cm._play("work")
+			var wk: Array = WORK_ANIM.get(_workplace_type(id), ["work", ""])
+			cm._play(wk[0])
+			cm.hold(wk[1])
 		"sit":
 			cm._play("sit")
 		_:
 			cm.animate(get_physics_process_delta_time(), spd, true, 0.0)
+	if n.state != "work":
+		cm.hold("")
+
+## Job-specific work pose and tool for villagers at their workplace.
+const WORK_ANIM := {"woodshed": ["chop", "stone_axe"], "quarry": ["chop", "stone_pick"],
+	"workshop": ["chop", "hammer"], "smithy": ["chop", "hammer"], "hunter_lodge": ["work", "knife"],
+	"tannery": ["work", "knife"], "forager_hut": ["work", ""], "kitchen": ["work", ""],
+	"granary": ["work", ""], "pen": ["work", ""]}
+
+func _workplace_type(id: String) -> String:
+	if not in_village(id):
+		return ""
+	var sid := int(world.village.get("work", {}).get(id, -1))
+	if not world.structures.has(sid):
+		return ""
+	var s: Dictionary = world.structures[sid]
+	if n_near(id, s.p, 7.0):
+		return s.t
+	return ""
+
+func n_near(id: String, p: Vector3, r: float) -> bool:
+	return Vector2(npcs[id].p.x - p.x, npcs[id].p.z - p.z).length() < r
 
 func _broadcast() -> void:
 	var data := PackedFloat32Array()

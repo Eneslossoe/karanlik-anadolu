@@ -54,7 +54,16 @@
 **Mobil:** sol yarıda kayan joystick (ileri sonuna kadar itince otomatik koşu, ayarlardan kapatılabilir), sağ yarıda sürükleyerek bakış; aynı anda birden çok parmak desteklenir. Butonlar: Saldır (bas / basılı tut), Blok, Kaçın, Kilitlen, Zıpla, Etkileşim, Koş, Eğil, Kamera, İnşa, Envanter, Menü; inşa modunda Koş ve Saldır yerine Döndür ve İptal çıkar. Hızlı çubuk yuvalarına ve ekrandaki etkileşim balonuna dokunulabilir. Pencere açıkken dokunmatik butonlar gizlenir. Android geri tuşu açık pencereyi kapatır, oyunda menüyü açar. Buton yerleri Ayarlar > Dokunmatik > Düzeni düzenle'den sürüklenerek değiştirilir.
 
 ## HUD ve hedefler
-Sol üstte sağlık, açlık, susuzluk ve dayanıklılık (20'nin altında yanıp söner); altında **HEDEF** kartı. Üstte pusula (yerleşim işaretli), sağ üstte saat. Hedefler sırayla: odun, taş, balta, kamp ateşi, su tulumu, mızrak, avlan, et pişir, barınak, yay + ok, depo. İlerleme dünya başına `user://goals.cfg` dosyasında tutulur. Envanterdeki **Hedefler** sekmesinde tüm liste görünür.
+Sol üstte sağlık, açlık, susuzluk ve dayanıklılık (20'nin altında yanıp söner); altında **HEDEF** kartı. Üstte pusula (yerleşim işaretli), sağ üstte saat. Hedefler sırayla: odun, taş, balta, çekiç, kamp ateşi, oba, su tulumu, mızrak, avlan, et pişir, barınak, yay + ok, depo, kerpiç ev, odunluk, köylü davet et, köylüye iş ver, 20 gümüş kazan, kuyu, mutfak, 6 nüfus, tunç ocağı. İlerleme dünya başına `user://goals.cfg` dosyasında tutulur. Envanterdeki **Hedefler** sekmesinde tüm liste görünür.
+
+## Köy yönetimi (v0.7)
+- **İnşaat:** İnşa menüsünde ev ve iş yerleri "Temeli at" ile ücretsiz yerleştirilir. Temelin yanında **E** (çekiç, taş kazma ya da tunç kazma gerekir) her basışta bir aşama kurar; o aşamanın malzemesi çantandan, eksikse 30 m içindeki ortak depodan alınır.
+- **İş yerleri:** odunluk (odun), taşçı ocağı (taş, bakır cevheri), toplayıcı kulübesi (meyve, lif, mantar), avcı kulübesi (et, post; depoda yay + ok varsa), keçi ağılı (süt, yün), ambar (tarlalar), atölye (kalas, halat, ok, su tulumu), mutfak (çorba, lapa, yufka, pişmiş et, peynir, bira), tabakhane (deri, kürk pelerin), tunç ocağı (tunç külçe), kuyu (su). Çalışma saatleri 07:00–19:00; depoda uygun alet varsa üretim %50 artar ve alet aşınır.
+- **Köy penceresi:** Envanter › **Köy** sekmesi ya da bir iş yerine **E**. Köylü satırındaki düğme işi sırayla değiştirir. Üstte gün/mevsim, nüfus, ruh hali ve depodaki gümüş.
+- **İhtiyaçlar:** 20:00'de köylüler ortak depodan yemek yer ve su içer (kuyu varsa su gerekmez). Açlık, tek tip yiyecek ve kalabalık ruh halini düşürür; kuyu, çeşitli yiyecek ve bira yükseltir. Ruh hali 25'in altında ya da açken çalışmazlar. Mevsim sonunda mutlu köylüler gümüş vergi öder.
+- **Göçmenler:** boş yatak varsa sabah 09:00'da bazen bir göçmen gelir; konuşup köye davet edilir.
+- **Pazar:** tüccar Kubaba'nın 8 m yakınında konuş: Sat 1 / Hepsini sat / Al 1 / Al 5. Ticaret becerisi fiyatları iyileştirir; tunç aletler ve deri zırh itibar ister.
+- **Kış:** kar yağar. Yanan ateşin 7 m, tamamlanmış ev/mutfak/tunç ocağının 3 m yakınında, mağarada ya da çantada kürk pelerinle üşümezsin; yoksa sağlık ve dayanıklılık düşer. Köy her ev için gece 3 odun yakar.
 
 ## Bayılma
 Sağlık sıfıra inince "BAYILDIN" ekranı çıkar, oyuncu doğma noktasında 60 sağlıkla uyanır; envanter kaybolmaz.

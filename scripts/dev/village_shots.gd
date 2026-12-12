@@ -71,6 +71,21 @@ func run(m: Node, d: String) -> void:
 		var off: Vector3 = Basis(Vector3.UP, s.r) * (e[1] as Vector3)
 		_look(cam, s.p + off, s.p + Vector3(0, 1.2, 0))
 		await _shot("v_" + e[0])
+	# Villagers at work in front of their workplaces.
+	for id in world.village.villagers:
+		var wsid := int(world.village.get("work", {}).get(id, -1))
+		if world.structures.has(wsid) and world.npcs.npcs.has(id):
+			var ws: Dictionary = world.structures[wsid]
+			var n: Dictionary = world.npcs.npcs[id]
+			n.p = ws.p + Basis(Vector3.UP, ws.r) * Vector3(0.6, 0, 3.0)
+			n.p.y = world.tg.height_at(n.p.x, n.p.z)
+			n.state = "work"
+			n.timer = 60.0
+			n.yaw = ws.r + PI
+	await _wait(1.5)
+	var wsd: Dictionary = world.structures[sids["woodshed"]]
+	_look(cam, wsd.p + Basis(Vector3.UP, wsd.r) * Vector3(4, 2.4, 8), wsd.p + Basis(Vector3.UP, wsd.r) * Vector3(0, 1.0, 2.5))
+	await _shot("v_workers")
 	# Third-person with the HUD next to the village.
 	world.hud.visible = true
 	me.teleport(c + Vector3(-2, 0.3, 8), PI)

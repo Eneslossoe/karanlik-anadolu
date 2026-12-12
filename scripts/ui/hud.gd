@@ -2114,7 +2114,7 @@ func _refresh_village() -> void:
 		flow.add_theme_constant_override("h_separation", 14)
 		village_box.add_child(flow)
 		var food := 0
-		for f in Quests.FOOD + ["stew", "porridge", "cheese", "milk"]:
+		for f in Quests.FOOD:
 			food += store.count(f)
 		flow.add_child(_chip("flatbread", food, food >= v.get("villagers", {}).size() * 2, false))
 		for k in ["wood", "stone", "plank", "rope", "hide", "leather", "copper_ore", "bronze", "beer"]:

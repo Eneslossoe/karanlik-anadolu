@@ -36,7 +36,8 @@ const JOBS := {
 	## Tends the village fields (World._farm_work): sows, waters, harvests.
 	"farm":   {"name": "Çiftçilik", "items": {}},
 }
-const FOOD := ["cooked_meat", "flatbread", "berries", "mushroom", "raw_meat"]
+## What villagers eat, best first.
+const FOOD := ["stew", "porridge", "cheese", "cooked_meat", "flatbread", "milk", "berries", "mushroom", "raw_meat"]
 
 ## Main story, given by the elder in order.
 ## need: items (handed over), kills (counted since the start), built (standing
