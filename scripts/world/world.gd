@@ -62,6 +62,7 @@ var _fx_res := {}                ## resource id -> true: play the fall / break e
 var _tick_t := 0.0
 var _last_hour := -1
 var _raid_n := 0
+var _rng := RandomNumberGenerator.new()
 
 var time_of_day := 8.5           ## hours
 var resources: Array = []        ## [{t, p, y, s}]
@@ -651,6 +652,8 @@ func _host_start(save: Dictionary) -> void:
 	if not save.is_empty():
 		_load_save(save)
 	animals.apply_story(village.get("flags", {}))
+	Seasons.apply(self, Farming.season(int(village.get("day", 1))))
+	npcs.sync_people()
 	pinfo[1] = _new_pinfo(Net.players[1].name, Net.players[1].background, Net.players[1].get("look", "m"))
 	inventories[inv_key(1)] = _restore_inventory(pinfo[1])
 	_spawn_player(1, pinfo[1].name, pinfo[1].background, pinfo[1].look, pinfo[1].pos, pinfo[1].stats)
@@ -810,6 +813,7 @@ func apply_state(st: Dictionary) -> void:
 		spawn_player(p[0], p[1], p[2], p[3], p[4], {})
 	animals.apply_join_state(st.get("animals_dead", {}))
 	set_village(st.get("village", village))
+	Seasons.apply(self, Farming.season(int(village.get("day", 1))))
 
 @rpc("authority", "reliable")
 func set_time(t: float) -> void:
@@ -935,14 +939,27 @@ func _prompt_raw(kind: String, ref: int) -> String:
 			return tr("Kuyu — Su iç / Tulum doldur [E]")
 		"structure":
 			var s: Dictionary = structures.get(ref, {})
+			if s.is_empty():
+				return ""
+			var bd: Dictionary = ItemDB.BUILDABLES[s.t]
+			if bd.has("work") and not Quests.complete(s):
+				return tr("%s (inşaat %d/%d) — İnşa et [E] · %s") % [tr(bd.name), int(s.state.build),
+					int(bd.work), ItemDB.cost_text(stage_cost(s.t, int(s.state.build)))]
+			if Dynasty.is_workplace(s.t):
+				var ws := Dynasty.workers_at(village, ref)
+				var names := []
+				for id in ws:
+					names.append(tr(Dynasty.person(id).get("name", id)))
+				return tr("%s — %s: %d/%d %s") % [tr(bd.name), tr(Dynasty.WORK[s.t].job), ws.size(),
+					int(Dynasty.WORK[s.t].slots), ("(" + ", ".join(names) + ")") if names.size() > 0 else tr("· Köy penceresinden işçi ata")]
 			match s.get("t", ""):
+				"well":
+					return tr("Kuyu — Su iç / Tulum doldur [E]")
 				"campfire":
 					return tr("Kamp ateşi (%s) — Aç [E]") % tr("yanıyor" if s.state.get("lit", false) else "sönük")
 				"trap":
 					return tr("Kafes tuzak — Av yakalandı! Al [E]") if s.state.get("catch", "") != "" else tr("Kafes tuzak — Boş")
 				"house":
-					if not Quests.complete(s):
-						return tr("Kerpiç ev (inşaat %d/%d) — İnşa et [E]") % [int(s.state.build), int(ItemDB.BUILDABLES.house.work)]
 					return tr("Kerpiç ev — Doğma noktası yap [E]")
 				"field":
 					return field_prompt(s.state)
@@ -993,7 +1010,18 @@ func local_interact(kind: String, ref: int) -> void:
 			drink_water()
 		"structure":
 			var s: Dictionary = structures.get(ref, {})
+			if s.is_empty():
+				return
+			if ItemDB.BUILDABLES[s.t].has("work") and not Quests.complete(s):
+				_to_server("request_structure", [ref])
+				return
+			if Dynasty.is_workplace(s.t):
+				if hud and hud.has_method("open_village"):
+					hud.open_village()
+				return
 			match s.get("t", ""):
+				"well":
+					drink_water()
 				"storage":
 					if hud:
 						hud.open_storage("s:%d" % ref)
@@ -1046,8 +1074,23 @@ func drink_water() -> void:
 func near_water(p: Vector3) -> bool:
 	if tg.river_dist(p.x, p.z) < 16.0 and p.y < TerrainGen.WATER + 2.5:
 		return true
+	if _built_well_near(p, 3.5):
+		return true
 	for wp in settlement.water_points:
 		if Vector2(wp.x, wp.z).distance_to(Vector2(p.x, p.z)) < 3.0:
+			return true
+	return false
+
+## Crafting station check: "fire" (a lit campfire or a kitchen), or a finished
+## workshop / tannery / smithy / kitchen within reach.
+func near_station(kind: String, p: Vector3) -> bool:
+	if kind == "":
+		return true
+	if kind == "fire" and near_lit_fire(p, 4.0):
+		return true
+	for sid in structures:
+		var s: Dictionary = structures[sid]
+		if (s.t == kind or (kind == "fire" and s.t == "kitchen")) and Quests.complete(s) and s.p.distance_to(p) < 6.0:
 			return true
 	return false
 
@@ -1071,11 +1114,15 @@ func request_gather(id: int) -> void:
 	var rt: Dictionary = RES_TYPES[r.t]
 	var inv: Inventory = inventories[inv_key(peer)]
 	var amount := float(rt.per_hit) * Skills.yield_mult(pinfo[peer].skills, rt.skill)
+	var used_tool := ""
 	if rt.has("tool"):
 		var best := 1.0
 		for item in ItemDB.ITEMS:
 			if ItemDB.ITEMS[item].get("tool", "") == rt.tool and inv.count(item) > 0:
-				best = maxf(best, 3.0 if int(ItemDB.ITEMS[item].get("tier", 1)) >= 2 else 2.0)
+				var m := 3.0 if int(ItemDB.ITEMS[item].get("tier", 1)) >= 2 else 2.0
+				if m > best:
+					best = m
+					used_tool = item
 		amount *= best
 	var n := int(floor(amount + randf() * fmod(amount, 1.0)))
 	n = maxi(1, n)
@@ -1084,6 +1131,12 @@ func request_gather(id: int) -> void:
 		return
 	inv.add(rt.item, n)
 	var got := {rt.item: n}
+	if used_tool != "" and inv.wear(used_tool, 1):
+		_toast_to(peer, "%s kırıldı!", [ItemDB.ITEMS[used_tool].name])
+	# Copper ore shows in the rocks for those who mine them with a pick.
+	if rt.get("tool", "") == "pick" and used_tool != "" and randf() < 0.22:
+		inv.add("copper_ore", 1)
+		got["copper_ore"] = 1
 	for b in rt.get("bonus", {}):
 		inv.add(b, rt.bonus[b])
 		got[b] = rt.bonus[b]
@@ -1130,6 +1183,9 @@ func request_attack(origin: Vector3, dir: Vector3, held: String, kind: String, c
 	var res := animals.melee(peer, origin, dir.normalized(), reach, dmg, kind, pn.get("crouching") == true)
 	if res.result != "":
 		_gain_xp(peer, "combat", 3.0 if res.result != "blocked" else 1.0)
+		if held != "" and ItemDB.ITEMS.get(held, {}).has("dur") and inv.wear(held, 1):
+			_toast_to(peer, "%s kırıldı!", [ItemDB.ITEMS[held].name])
+			_send_inv(inv_key(peer))
 	if peer == Game.my_id():
 		attack_result(res.result, res.id, res.frac)
 	else:
@@ -1229,10 +1285,14 @@ func request_craft(recipe: String) -> void:
 		return
 	var rc: Dictionary = ItemDB.RECIPES[recipe]
 	var inv: Inventory = inventories[inv_key(peer)]
-	if rc.get("needs", "") == "fire":
+	var need_st: String = rc.get("needs", "")
+	if need_st != "":
 		var pn := player_node(peer)
-		if pn == null or not near_lit_fire(pn.global_position, 4.0):
-			_toast_to(peer, "Bunun için yanan bir ateşin başında olmalısın.")
+		if pn == null or not near_station(need_st, pn.global_position):
+			if need_st == "fire":
+				_toast_to(peer, "Bunun için yanan bir ateşin başında olmalısın.")
+			else:
+				_toast_to(peer, "Bunun için %s yanında olmalısın.", [ItemDB.STATIONS[need_st]])
 			return
 	if not inv.has_all(rc.cost):
 		_toast_to(peer, "Malzeme yetersiz.")
@@ -1244,6 +1304,8 @@ func request_craft(recipe: String) -> void:
 		_toast_to(peer, "Envanter dolu.")
 		return
 	inv.add(recipe, rc.out)
+	for k in rc.get("returns", {}):
+		inv.add(k, int(rc.returns[k]))
 	_send_inv(inv_key(peer))
 	var pn := player_node(peer)
 	if pn:
@@ -1266,12 +1328,13 @@ func request_build(type: String, pos: Vector3, rot: float) -> void:
 		reason = "Çok uzak."
 	var b: Dictionary = ItemDB.BUILDABLES[type]
 	var inv: Inventory = inventories[inv_key(peer)]
-	if reason == "" and not inv.has_all(b.cost):
+	if reason == "" and not b.has("work") and not inv.has_all(b.cost):
 		reason = "Malzeme yetersiz: %s" % ItemDB.cost_text(b.cost)
 	if reason != "":
 		_toast_to(peer, reason)
 		return
-	inv.remove_all(b.cost)
+	if not b.has("work"):
+		inv.remove_all(b.cost)
 	var sid := next_sid
 	next_sid += 1
 	pos.y = Buildings.fit(tg, type, pos, rot).x
@@ -1373,6 +1436,9 @@ func request_structure(sid: int) -> void:
 	if not _in_reach(peer, structures[sid].p, 1.0):
 		return
 	var s: Dictionary = structures[sid]
+	if ItemDB.BUILDABLES[s.t].has("work") and not Quests.complete(s):
+		_construct(peer, sid)
+		return
 	match s.t:
 		"campfire":
 			var st: Dictionary = s.state.duplicate()
@@ -1397,9 +1463,6 @@ func request_structure(sid: int) -> void:
 		"shelter":
 			request_set_spawn_for(peer, s.p + Vector3(0, 0.3, 0.6))
 		"house":
-			if not Quests.complete(s):
-				_construct(peer, sid)
-				return
 			request_set_spawn_for(peer, s.p + Basis(Vector3.UP, s.r) * Vector3(0, 0.3, 0))
 		"trap":
 			if s.state.get("catch", "") == "":
@@ -1496,7 +1559,16 @@ func request_fill_skin() -> void:
 		_send_inv(inv_key(peer))
 		_toast_to(peer, "Su tulumu dolduruldu.")
 
+func _built_well_near(p: Vector3, r: float) -> bool:
+	for sid in structures:
+		var s: Dictionary = structures[sid]
+		if s.t == "well" and Quests.complete(s) and s.p.distance_to(p) < r:
+			return true
+	return false
+
 func _near_well(p: Vector3) -> bool:
+	if _built_well_near(p, 4.5):
+		return true
 	for wp in settlement.water_points:
 		if Vector2(wp.x, wp.z).distance_to(Vector2(p.x, p.z)) < 4.0:
 			return true
@@ -1518,7 +1590,7 @@ func request_transfer(from_key: String, slot_i: int, to_key: String) -> void:
 	if slot_i < 0 or slot_i >= src.size or src.slots[slot_i].is_empty():
 		return
 	var s: Dictionary = src.slots[slot_i]
-	var left := dst.add(s.id, int(s.n))
+	var left := dst.add_slot(s)
 	if left == 0:
 		src.slots[slot_i] = {}
 	else:
@@ -1559,6 +1631,8 @@ func request_shoot(origin: Vector3, dir: Vector3) -> void:
 		_toast_to(peer, "Okun kalmadı.")
 		return
 	inv.remove("arrow", 1)
+	if inv.wear("bow", 1):
+		_toast_to(peer, "%s kırıldı!", [ItemDB.ITEMS.bow.name])
 	_send_inv(inv_key(peer))
 	dir = dir.normalized()
 	var dmg := float(bow.ranged) * (1.0 + 0.08 * Skills.level(pinfo[peer].skills, "hunting"))
@@ -1814,38 +1888,31 @@ func _tick_village() -> void:
 		if ns != old_season:
 			_bcast("toast", [["İlkbahar geldi. Ekim zamanı!", "Yaz geldi. Ekinler hızla büyüyor.",
 				"Sonbahar geldi. Hasadını kaldır, kış yaklaşıyor.", "Kış geldi. Toprak dinleniyor; ekin büyümez."][ns]])
+			var sk := _village_storage()
+			var tax := Dynasty.season_tax(self, inventories.get(sk) if sk != "" else null)
+			if tax > 0:
+				_send_inv(sk)
+				_bcast("toast", ["Köylüler mevsim vergisini ödedi: %d gümüş (ortak depoda).", [tax]])
+			_bcast("set_season", [ns])
 	for fid in Farming.grow(structures, int(village.get("day", 1)), h):
 		_bcast("set_structure_state", [fid, structures[fid].state])
 	var vs: Dictionary = village.get("villagers", {})
 	var store := _village_storage()
-	if not vs.is_empty() and store != "" and h >= 7 and h < 19 and not village.get("hungry", false):
-		var inv: Inventory = inventories[store]
-		for id in vs:
-			var job: String = Quests.PEOPLE[id].get("job", "")
-			if job == "farm":
-				_farm_work(inv)
-				continue
-			if job == "" or h % int(Quests.JOBS[job].get("every", 1)) != 0:
-				continue
-			for k in Quests.JOBS[job].items:
-				inv.add(k, int(Quests.JOBS[job].items[k]))
-		_send_inv(store)
-	if h == 20 and not vs.is_empty():
-		var fed := 0
-		if store != "":
-			var inv: Inventory = inventories[store]
-			for i in vs.size():
-				for f in Quests.FOOD:
-					if inv.remove(f, 1):
-						fed += 1
-						break
+	if not vs.is_empty() and store != "":
+		if Dynasty.work_hour(self, inventories[store], h):
 			_send_inv(store)
-		var hungry := fed < vs.size()
-		if hungry != village.get("hungry", false):
-			village.hungry = hungry
+	if h == 20 and not vs.is_empty():
+		var msg := Dynasty.evening(self, inventories.get(store) if store != "" else null)
+		if store != "":
+			_send_inv(store)
+		changed = true
+		if msg != "":
+			_bcast("toast", [msg])
+	if h == 9 and randf() < 0.55:
+		var nid := Dynasty.newcomer(self, _rng)
+		if nid != "":
 			changed = true
-		if hungry:
-			_bcast("toast", ["Köylüler aç kaldı! Yarın çalışmayacaklar. Ortak depoya yiyecek koy."])
+			_bcast("toast", ["Köyüne bir göçmen geldi: %s. Konuşup köye davet edebilirsin.", [village.people[nid].name]])
 	if h == 22 and village.get("flags", {}).get("raids", false) and animals.raiders_active() == 0:
 		var c: Variant = village_center()
 		if c != null and (not village.flags.get("raided", false) or randf() < 0.4):
@@ -1860,15 +1927,66 @@ func _construct(peer: int, sid: int) -> void:
 	var s: Dictionary = structures[sid]
 	var st: Dictionary = s.state.duplicate()
 	var need := int(ItemDB.BUILDABLES[s.t].work)
-	var lv := Skills.level(pinfo[peer].skills, "building")
-	st.build = mini(need, int(st.build) + (2 if lv >= 6 else 1))
-	_gain_xp(peer, "building", 3.0)
+	var inv: Inventory = inventories[inv_key(peer)]
+	var hammer := ""
+	for h in ["hammer", "bronze_pick", "stone_pick"]:
+		if inv.count(h) > 0:
+			hammer = h
+			break
+	if hammer == "":
+		_toast_to(peer, "İnşa etmek için çekiç gerekli (Üretim: 2 odun, 2 taş, 2 lif).")
+		return
+	var cost := stage_cost(s.t, int(st.build))
+	var store_key := _storage_near(s.p, 30.0)
+	var store: Inventory = inventories.get(store_key) if store_key != "" else null
+	for k in cost:
+		var have := inv.count(k) + (store.count(k) if store else 0)
+		if have < int(cost[k]):
+			_toast_to(peer, "Bu aşama için gerekli: %s", [ItemDB.cost_text(cost)])
+			return
+	for k in cost:
+		var from_me := mini(inv.count(k), int(cost[k]))
+		inv.remove(k, from_me)
+		if int(cost[k]) > from_me:
+			store.remove(k, int(cost[k]) - from_me)
+	if inv.wear(hammer, 1):
+		_toast_to(peer, "%s kırıldı!", [ItemDB.ITEMS[hammer].name])
+	_send_inv(inv_key(peer))
+	if store:
+		_send_inv(store_key)
+	st.build = int(st.build) + 1
+	_gain_xp(peer, "building", 4.0)
 	_bcast("player_work", [peer, "chop"])
 	_bcast("play_sfx_at", ["build", s.p])
 	_bcast("set_structure_state", [sid, st])
 	if int(st.build) >= need:
 		_bcast("toast", ["%s tamamlandı!", [ItemDB.BUILDABLES[s.t].name]])
+		Dynasty.auto_assign(village, structures)
 		_bcast("set_village", [village])
+
+## Materials one round of work on a blueprint takes (the cost spread over the stages).
+func stage_cost(type: String, step: int) -> Dictionary:
+	var b: Dictionary = ItemDB.BUILDABLES[type]
+	var work := int(b.get("work", 1))
+	var out := {}
+	for k in b.cost:
+		var c := int(b.cost[k])
+		var n := int(ceil(float(c) * (step + 1) / work)) - int(ceil(float(c) * step / work))
+		if n > 0:
+			out[k] = n
+	return out
+
+## Nearest storage within r metres (key "s:<sid>") or "".
+func _storage_near(p: Vector3, r: float) -> String:
+	var best := ""
+	var bd := r
+	for sid in structures:
+		if structures[sid].t == "storage":
+			var d: float = structures[sid].p.distance_to(p)
+			if d < bd and inventories.has("s:%d" % sid):
+				bd = d
+				best = "s:%d" % sid
+	return best
 
 # ------------------------------------------------------------------ farming (host)
 
@@ -2016,9 +2134,16 @@ func on_kill(attacker: int, type: String) -> void:
 		_on_boss_killed(type)
 	_bcast("set_village", [village])
 
+## Everyone: the season changed (snow in winter).
+@rpc("authority", "reliable")
+func set_season(ns: int) -> void:
+	Seasons.apply(self, ns)
+
 @rpc("authority", "reliable")
 func set_village(v: Dictionary) -> void:
 	village = v
+	if npcs:
+		npcs.sync_people()
 	if hud and hud.has_method("on_village_changed"):
 		hud.on_village_changed()
 
@@ -2052,7 +2177,7 @@ func request_quest(id: String, action: String) -> void:
 	if not Game.is_server():
 		return
 	var peer := _sender()
-	if not pinfo.has(peer) or not Quests.PEOPLE.has(id):
+	if not pinfo.has(peer) or not Dynasty.is_person(id):
 		return
 	var pn := player_node(peer)
 	var np: Variant = npcs.position_of(id)
@@ -2062,7 +2187,7 @@ func request_quest(id: String, action: String) -> void:
 	match action:
 		"main":
 			var q := Quests.main_quest(village)
-			if Quests.PEOPLE[id].role != "elder" or not Quests.ready(q, village, inv, structures):
+			if Dynasty.person(id).get("role", "") != "elder" or not Quests.ready(q, village, inv, structures):
 				return
 			inv.remove_all(q.need.get("items", {}))
 			village.quest = int(village.get("quest", 0)) + 1
@@ -2079,17 +2204,72 @@ func request_quest(id: String, action: String) -> void:
 			_give_reward(peer, q.reward)
 			_toast_to(peer, "Görev tamamlandı: %s", [q.title])
 		"recruit":
-			var p: Dictionary = Quests.PEOPLE[id]
-			if not p.has("recruit_rep") or village.villagers.has(id) \
-					or int(village.rep) < int(p.recruit_rep) or Quests.free_beds(village, structures) <= 0:
+			var p: Dictionary = Dynasty.person(id)
+			var wanderer: bool = p.get("role", "") == "wanderer"
+			if not (p.has("recruit_rep") or wanderer) or village.villagers.has(id) \
+					or int(village.rep) < int(p.get("recruit_rep", 0)) or Quests.free_beds(village, structures) <= 0:
 				return
 			village.villagers[id] = true
+			Dynasty.auto_assign(village, structures)
 			_bcast("toast", ["%s köyüne taşındı.", [p.name]])
 		_:
 			return
 	_send_inv(inv_key(peer))
 	_bcast("set_village", [village])
 	_bcast("play_sfx_at", ["build", pn.global_position])
+
+## Village window: move a villager to another workplace (-1 = idle).
+@rpc("any_peer", "reliable")
+func request_assign(id: String, sid: int) -> void:
+	if not Game.is_server() or not village.get("villagers", {}).has(id):
+		return
+	var work: Dictionary = village.get("work", {})
+	if sid < 0:
+		work.erase(id)
+	elif Dynasty.free_slots(village, structures, sid) > 0 or int(work.get(id, -1)) == sid:
+		work[id] = sid
+	else:
+		return
+	village.work = work
+	_bcast("set_village", [village])
+
+## Market at Kubaba's stall: sell anything with a price for silver, buy her stock.
+@rpc("any_peer", "reliable")
+func request_market(item: String, buy: bool, n: int) -> void:
+	if not Game.is_server() or not ItemDB.PRICES.has(item) or n <= 0 or n > 100:
+		return
+	var peer := _sender()
+	if not pinfo.has(peer):
+		return
+	var pn := player_node(peer)
+	var np: Variant = npcs.position_of("kubaba")
+	if pn == null or np == null or pn.global_position.distance_to(np) > 8.0:
+		return
+	var inv: Inventory = inventories[inv_key(peer)]
+	var bargain := 1.0 + 0.04 * Skills.level(pinfo[peer].skills, "trade")
+	if buy:
+		if not item in ItemDB.STOCK or int(village.get("rep", 0)) < int(ItemDB.STOCK_REP.get(item, 0)):
+			return
+		var cost := int(ceil(ItemDB.buy_price(item) * n / bargain))
+		if inv.count("silver") < cost:
+			_toast_to(peer, "Yeterli gümüşün yok (%d gerekli).", [cost])
+			return
+		if not inv.can_fit(item, n):
+			_toast_to(peer, "Envanter dolu.")
+			return
+		inv.remove("silver", cost)
+		inv.add(item, n)
+		_gain_to(peer, {item: n})
+	else:
+		if not inv.remove(item, n):
+			return
+		var got := int(floor(ItemDB.price(item) * n * bargain))
+		if got > 0:
+			inv.add("silver", got)
+			_gain_to(peer, {"silver": got})
+	_gain_xp(peer, "trade", 1.0 + n * 0.3)
+	_send_inv(inv_key(peer))
+	_bcast("play_sfx_at", ["craft", pn.global_position + Vector3(0, 1, 0)])
 
 @rpc("any_peer", "reliable")
 func request_trade(i: int) -> void:

@@ -27,20 +27,33 @@ func camp_center() -> Vector3:
 	return Vector3(c.x, world.tg.height_at(c.x, c.y), c.y)
 
 func home_spot(id: String) -> Vector3:
+	if not Quests.PEOPLE.has(id):
+		var at: Array = Dynasty.person(id).get("at", [0.0, 0.0])
+		return Vector3(float(at[0]), world.tg.height_at(float(at[0]), float(at[1])), float(at[1]))
 	var a: Vector2 = Quests.PEOPLE[id].at
 	var p := Vector2(TerrainGen.NOMAD.x + a.x, TerrainGen.NOMAD.y + a.y)
 	return Vector3(p.x, world.tg.height_at(p.x, p.y), p.y)
 
 func spawn_all() -> void:
 	for id in Quests.PEOPLE:
-		ids.append(id)
-		var p := home_spot(id)
-		npcs[id] = {"p": p, "yaw": _rng.randf() * TAU, "state": "idle", "goal": p, "timer": _rng.randf_range(1, 5),
-			"net_p": p, "net_yaw": 0.0}
-		_make_node(id)
+		_add_person(id)
+	sync_people()
+
+## Newcomers (village.people) that are not in the world yet.
+func sync_people() -> void:
+	for id in world.village.get("people", {}):
+		if not npcs.has(id):
+			_add_person(id)
+
+func _add_person(id: String) -> void:
+	ids.append(id)
+	var p := home_spot(id)
+	npcs[id] = {"p": p, "yaw": _rng.randf() * TAU, "state": "idle", "goal": p, "timer": _rng.randf_range(1, 5),
+		"net_p": p, "net_yaw": 0.0}
+	_make_node(id)
 
 func _make_node(id: String) -> void:
-	var d: Dictionary = Quests.PEOPLE[id]
+	var d: Dictionary = Dynasty.person(id)
 	var body := Interactable.new()
 	body.kind = "npc"
 	body.ref = ids.find(id)
@@ -117,10 +130,15 @@ func _physics_process(delta: float) -> void:
 func _area(id: String) -> Array:
 	## [centre, radius] of where this person spends the day.
 	if in_village(id):
+		var sid := int(world.village.get("work", {}).get(id, -1))
+		var day: bool = world.time_of_day >= Dynasty.WORK_START and world.time_of_day < Dynasty.WORK_END
+		if day and world.structures.has(sid):
+			var s: Dictionary = world.structures[sid]
+			return [s.p + Basis(Vector3.UP, s.r) * Vector3(0, 0, 3.2), 2.5]
 		var c: Variant = world.village_center()
 		if c != null:
 			return [c, 13.0]
-	return [home_spot(id), 3.5 if Quests.PEOPLE[id].role != "worker" else 6.0]
+	return [home_spot(id), 3.5 if Dynasty.person(id).get("role", "") != "worker" else 6.0]
 
 func _house_door(id: String) -> Variant:
 	var hs := []
@@ -253,13 +271,15 @@ func _update_marks() -> void:
 
 func has_news(id: String, inv: Inventory) -> bool:
 	var v: Dictionary = world.village
-	match Quests.PEOPLE[id].role:
+	var d: Dictionary = Dynasty.person(id)
+	match d.get("role", ""):
+		"wanderer":
+			return not in_village(id) and Quests.free_beds(v, world.structures) > 0
 		"elder":
 			return not Quests.main_quest(v).is_empty()
 		"hunter", "potter", "farmer":
 			if in_village(id):
 				return false
-			var d: Dictionary = Quests.PEOPLE[id]
 			if (v.get("flags", {}).get("raids", false) or d.role == "farmer") and int(v.get("rep", 0)) >= int(d.recruit_rep) \
 					and Quests.free_beds(v, world.structures) > 0:
 				return true

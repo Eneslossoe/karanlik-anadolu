@@ -28,9 +28,9 @@ const CONTACT := {"action": 0.27, "slash_a": 0.35, "slash_b": 0.38, "lunge": 0.3
 ## Held tool models (Quaternius Medieval Weapons, CC0).
 const TOOLS := {"stone_axe": "Axe_Small", "stone_pick": "Hammer_Small", "spear": "Spear",
 	"bow": "Bow_Wooden", "knife": "Dagger", "bronze_axe": "Axe_Small", "bronze_pick": "Hammer_Small",
-	"bronze_sword": "Sword"}
+	"bronze_sword": "Sword", "bronze_spear": "Spear", "hammer": "Hammer_Small"}
 ## Items drawn with the same model but bronze-coloured metal.
-const BRONZE := ["bronze_axe", "bronze_pick", "bronze_sword"]
+const BRONZE := ["bronze_axe", "bronze_pick", "bronze_sword", "bronze_spear"]
 
 var outfit := "gatherer"
 var look := "m"
@@ -131,8 +131,8 @@ func hold(item_id: String) -> void:
 ## Tool models stand on +Y with the grip end at the origin. The fist's axis
 ## runs from the pinky knuckle to the index knuckle; put the tool along it,
 ## through the middle of the fist, `hold` metres up from its grip end.
-const FLIP := ["spear", "bronze_sword"]
-const HOLD_AT := {"bronze_axe": 0.1, "bronze_pick": 0.1, "bronze_sword": 0.8, "stone_axe": 0.1, "stone_pick": 0.1, "spear": 0.7, "bow": 0.55, "knife": 0.06}
+const FLIP := ["spear", "bronze_sword", "bronze_spear"]
+const HOLD_AT := {"bronze_spear": 0.7, "hammer": 0.1, "bronze_axe": 0.1, "bronze_pick": 0.1, "bronze_sword": 0.8, "stone_axe": 0.1, "stone_pick": 0.1, "spear": 0.7, "bow": 0.55, "knife": 0.06}
 
 func _grip_transform(hold: float) -> Transform3D:
 	var sk := skeleton

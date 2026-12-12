@@ -13,6 +13,8 @@ uniform vec3 c_rock : source_color = vec3(0.70, 0.66, 0.58);
 uniform vec3 c_sand : source_color = vec3(0.84, 0.76, 0.56);
 uniform float water_level = 3.0;
 uniform vec2 settlement = vec2(-70.0, 60.0);
+uniform float snow = 0.0;      // winter: 0..1
+uniform float autumn = 0.0;    // autumn: browner meadows
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -48,6 +50,12 @@ void fragment() {
 	float rockmix = smoothstep(0.24, 0.32, slope + (mid - 0.5) * 0.1);
 	col = mix(col, c_rock * (0.92 + 0.12 * mid), rockmix);
 	col *= 0.94 + 0.12 * texture(detail_tex, wpos.xz * 0.05).r;
+	// Seasons: autumn turns the grass to straw, winter lays snow on flat ground.
+	float grassy = (1.0 - rockmix) * (1.0 - bank) * (1.0 - under);
+	col = mix(col, col * vec3(1.18, 0.92, 0.62), autumn * grassy * 0.8);
+	float cover = snow * smoothstep(0.35, 0.12, slope + (mid - 0.5) * 0.25) * (1.0 - under)
+		* smoothstep(water_level + 0.2, water_level + 0.9, wpos.y);
+	col = mix(col, vec3(0.93, 0.95, 0.98) * (0.94 + 0.08 * big), cover);
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 }

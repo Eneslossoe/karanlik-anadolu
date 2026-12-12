@@ -320,6 +320,10 @@ var invulnerable := false     ## promo reel / tools only
 func damage(amount: float, msg: String, react := true) -> void:
 	if invulnerable:
 		return
+	if msg != "" or not react:
+		var inv: Inventory = Game.world.my_inventory() if Game.world else null
+		if inv and inv.count("leather_armor") > 0:
+			amount *= 1.0 - float(ItemDB.ITEMS.leather_armor.armor)
 	stats.health -= amount
 	if amount > 15.0:
 		shake(minf(amount / 60.0, 0.6))
@@ -397,7 +401,8 @@ func _footsteps(dist: float, on_floor: bool) -> void:
 		Sfx.play_at(id, p, db + 4.0)
 
 ## Better tools first: the automatic choice takes the first one carried.
-const HELD_IDS := ["bronze_axe", "stone_axe", "bronze_pick", "stone_pick", "bronze_sword", "spear", "knife", "bow"]
+const HELD_IDS := ["bronze_axe", "stone_axe", "bronze_pick", "stone_pick", "bronze_sword", "bronze_spear", "spear",
+	"knife", "bow", "hammer"]
 
 ## Shows the tool that fits what you are looking at (axe for trees, pick for
 ## rock), otherwise the best weapon you carry.
@@ -408,12 +413,16 @@ func _update_held() -> void:
 		var tool := ""
 		if _look_target is Interactable and _look_target.kind == "resource":
 			tool = Game.world.RES_TYPES[Game.world.resources[_look_target.ref].t].get("tool", "")
+		elif _look_target is Interactable and _look_target.kind == "structure":
+			var st: Dictionary = Game.world.structures.get(_look_target.ref, {})
+			if not st.is_empty() and ItemDB.BUILDABLES[st.t].has("work") and not Quests.complete(st):
+				tool = "hammer"
 		if equip_pref != "" and inv.count(equip_pref) == 0:
 			equip_pref = ""
 		for id in HELD_IDS:
 			if inv.count(id) > 0 and (tool == "" or ItemDB.ITEMS[id].get("tool", "") == tool):
 				want = id
-				if tool != "" or id in ["bronze_sword", "spear", "knife"]:
+				if tool != "" or id in ["bronze_sword", "bronze_spear", "spear", "knife"]:
 					break
 		# The hotbar choice wins unless a resource needs a different tool.
 		if equip_pref != "" and (tool == "" or ItemDB.ITEMS[equip_pref].get("tool", "") == tool \
@@ -505,7 +514,7 @@ func _update_ghost() -> void:
 	_ghost.global_transform = Transform3D(Basis(Vector3.UP, _ghost_final_rot), p)
 	var inv: Inventory = w.my_inventory()
 	_ghost_ok = w.build_blocker(build_type, p, _ghost_final_rot) == "" and inv != null \
-		and inv.has_all(ItemDB.BUILDABLES[build_type].cost)
+		and (ItemDB.BUILDABLES[build_type].has("work") or inv.has_all(ItemDB.BUILDABLES[build_type].cost))
 	if int(_ghost_ok) == _ghost_shown_ok:
 		return
 	_ghost_shown_ok = int(_ghost_ok)
@@ -524,7 +533,7 @@ func confirm_build() -> void:
 	if reason != "":
 		Game.toast(reason)
 		return
-	if not w.my_inventory().has_all(ItemDB.BUILDABLES[build_type].cost):
+	if not ItemDB.BUILDABLES[build_type].has("work") and not w.my_inventory().has_all(ItemDB.BUILDABLES[build_type].cost):
 		Game.toast("Malzeme yetersiz: %s", [ItemDB.cost_text(ItemDB.BUILDABLES[build_type].cost)])
 		return
 	w._to_server("request_build", [build_type, _ghost_pos, _ghost_final_rot])

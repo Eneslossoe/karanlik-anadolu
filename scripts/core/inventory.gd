@@ -44,8 +44,46 @@ func add(id: String, n: int) -> int:
 		if slots[i].is_empty():
 			var put := mini(n, stack)
 			slots[i] = {"id": id, "n": put}
+			var dur := int(ItemDB.ITEMS.get(id, {}).get("dur", 0))
+			if dur > 0:
+				slots[i]["d"] = dur
 			n -= put
 	return n
+
+## Puts a whole slot (keeps a tool's wear). Returns how many did NOT fit.
+func add_slot(s: Dictionary) -> int:
+	if not s.has("d"):
+		return add(s.id, int(s.n))
+	for i in _fill_order(s.id):
+		if slots[i].is_empty():
+			slots[i] = s.duplicate()
+			return 0
+	return int(s.n)
+
+## Wears the first (or the given) slot holding `id`. Returns true when it broke.
+func wear(id: String, amount := 1, slot_i := -1) -> bool:
+	var idx := slot_i
+	if idx < 0 or idx >= size or slots[idx].get("id", "") != id:
+		idx = -1
+		for i in size:
+			if slots[i].get("id", "") == id and slots[i].has("d"):
+				idx = i
+				break
+	if idx < 0:
+		return false
+	var s: Dictionary = slots[idx]
+	s.d = int(s.d) - amount
+	if int(s.d) <= 0:
+		slots[idx] = {}
+		return true
+	return false
+
+## Wear fraction 0..1 of a slot (1 = new); -1 when it does not wear.
+func condition(i: int) -> float:
+	var s: Dictionary = slots[i]
+	if not s.has("d"):
+		return -1.0
+	return clampf(float(s.d) / float(ItemDB.ITEMS.get(s.id, {}).get("dur", 1)), 0.0, 1.0)
 
 func _fill_order(id: String) -> Array:
 	var order := range(size)

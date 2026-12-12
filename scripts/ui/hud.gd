@@ -190,7 +190,10 @@ func _ready() -> void:
 	Game.notify.connect(_toast)
 	Game.item_gained.connect(_on_gain)
 	Game.player_down.connect(_on_player_down)
-	Game.world.inventory_changed.connect(func(_k): _refresh_all())
+	Game.world.inventory_changed.connect(func(_k):
+		_refresh_all()
+		if npc_win and npc_win.visible:
+			_refresh_npc())
 	Game.world.skills_changed.connect(func(): _refresh_skills())
 	_refresh_hotbar()
 	_update_mouse()
@@ -476,6 +479,23 @@ func _fill_slot(p: PanelContainer, s: Dictionary, hotkey := "", highlight := fal
 			n.offset_right = -3
 			n.offset_bottom = 0
 			holder.add_child(n)
+		if s.has("d"):
+			var f := clampf(float(s.d) / float(ItemDB.ITEMS.get(s.id, {}).get("dur", 1)), 0.0, 1.0)
+			var bg := ColorRect.new()
+			bg.color = Color(0, 0, 0, 0.55)
+			bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bg.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+			bg.offset_left = 5
+			bg.offset_right = -5
+			bg.offset_top = -9
+			bg.offset_bottom = -5
+			holder.add_child(bg)
+			var fg := ColorRect.new()
+			fg.color = UiTheme.GOOD if f > 0.5 else (Color(0.95, 0.75, 0.2) if f > 0.2 else UiTheme.BAD)
+			fg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			fg.anchor_right = f
+			fg.anchor_bottom = 1.0
+			bg.add_child(fg)
 	if hotkey != "":
 		var k := UiTheme.outlined(Label.new(), 13)
 		k.text = hotkey
@@ -1209,14 +1229,19 @@ func _refresh_craft() -> void:
 			cl.add_theme_color_override("font_color", UiTheme.GOOD if have >= int(rc.cost[k]) else UiTheme.BAD)
 			ch.add_child(cl)
 			chips.add_child(ch)
-		if rc.get("needs", "") == "fire":
+		var need_st: String = rc.get("needs", "")
+		if need_st != "":
+			var here: bool = at_fire if need_st == "fire" else (Game.local_player != null \
+				and w.near_station(need_st, Game.local_player.global_position))
+			if need_st == "fire" and not here and Game.local_player:
+				here = w.near_station("fire", Game.local_player.global_position)
 			var fl := Label.new()
-			fl.text = tr("(ateş başında)")
+			fl.text = "(" + tr("ateş başında" if need_st == "fire" else ItemDB.STATIONS[need_st]) + ")"
 			fl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			fl.add_theme_font_size_override("font_size", 15)
-			fl.add_theme_color_override("font_color", UiTheme.GOOD if at_fire else UiTheme.BAD)
+			fl.add_theme_color_override("font_color", UiTheme.GOOD if here else UiTheme.BAD)
 			chips.add_child(fl)
-			ok = ok and at_fire
+			ok = ok and here
 		var b := UiTheme.button("Üret", func(): w._to_server("request_craft", [r]), "", true)
 		b.disabled = not ok
 		b.custom_minimum_size.x = 130
@@ -1317,6 +1342,20 @@ func _refresh_build() -> void:
 			l.add_theme_font_size_override("font_size", 14)
 			v.add_child(l)
 			continue
+		var blueprint: bool = d.has("work")
+		if blueprint:
+			var bl := UiTheme.dim(tr("Temel ücretsiz · %d aşama, çekiçle") % int(d.work))
+			bl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			bl.add_theme_font_size_override("font_size", 13)
+			v.add_child(bl)
+		if Dynasty.WORK.has(k):
+			var jl := UiTheme.dim(tr("%s · %d işçi") % [tr(Dynasty.WORK[k].job), int(Dynasty.WORK[k].slots)])
+			jl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			jl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			jl.add_theme_font_size_override("font_size", 13)
+			jl.add_theme_color_override("font_color", UiTheme.BRONZE_LIGHT)
+			v.add_child(jl)
 		var chips := HFlowContainer.new()
 		chips.alignment = FlowContainer.ALIGNMENT_CENTER
 		chips.add_theme_constant_override("h_separation", 10)
@@ -1329,14 +1368,16 @@ func _refresh_build() -> void:
 			cl.text = "%d/%d" % [have, d.cost[c]]
 			cl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			cl.add_theme_font_size_override("font_size", 14)
-			cl.add_theme_color_override("font_color", UiTheme.GOOD if have >= int(d.cost[c]) else UiTheme.BAD)
+			cl.add_theme_color_override("font_color", UiTheme.TEXT_DIM if blueprint else (UiTheme.GOOD if have >= int(d.cost[c]) else UiTheme.BAD))
+			if blueprint:
+				cl.text = str(d.cost[c])
 			ch.add_child(cl)
 			chips.add_child(ch)
-		var b := UiTheme.button("Yerleştir", func():
+		var b := UiTheme.button("Temeli at" if blueprint else "Yerleştir", func():
 			close_panels()
 			if Game.local_player:
 				Game.local_player.start_build(k), "", true)
-		b.disabled = inv == null or not inv.has_all(d.cost)
+		b.disabled = inv == null or (not blueprint and not inv.has_all(d.cost))
 		v.add_child(b)
 
 func _build_pause() -> void:
@@ -1693,7 +1734,7 @@ func _build_npc() -> void:
 	sc.add_child(npc_box)
 
 func open_npc(id: String) -> void:
-	if id == "" or not Quests.PEOPLE.has(id):
+	if id == "" or not Dynasty.is_person(id):
 		return
 	npc_id = id
 	_open(npc_win)
@@ -1701,7 +1742,7 @@ func open_npc(id: String) -> void:
 	Sfx.play("open")
 
 const ROLE_NAMES := {"elder": "Obanın başı", "trader": "Tüccar", "hunter": "Avcı", "potter": "Çömlekçi",
-	"worker": "Oba halkından", "farmer": "Çiftçi"}
+	"worker": "Oba halkından", "farmer": "Çiftçi", "wanderer": "Göçmen"}
 const GREET := {
 	"ziti": "Toprak sabırlı olanı doyurur. Tarla sür, buğday ek, suyunu ver; kışa ambarın dolu girsin.",
 	"tarhun": "Ateşimize hoş geldin, yabancı. Bu topraklarda tek başına yaşanmaz.",
@@ -1710,6 +1751,8 @@ const GREET := {
 	"ninatta": "Kil, ateş ve sabır. Bir çömlek bir köy kadar zor yapılır.",
 	"muwa": "Baltam keskin, kolum güçlü. Bir evin olursa yanına gelirim.",
 	"tawa": "Yamaçlardaki meyveleri ve lifleri bilirim. Köy kurarsan bana da yer aç.",
+	"_wanderer": "Yollar kanla doldu, kentler yandı. Bir çatı ve bir lokma ekmek için çalışırım. Köyünde yer var mı?",
+	"_villager": "Köyümüz büyüdükçe karnımız doyuyor. İşimi sen seç, ben hakkını veririm.",
 }
 
 func _refresh_npc() -> void:
@@ -1718,7 +1761,7 @@ func _refresh_npc() -> void:
 	for c in npc_box.get_children():
 		c.queue_free()
 	var w: World = Game.world
-	var p: Dictionary = Quests.PEOPLE[npc_id]
+	var p: Dictionary = Dynasty.person(npc_id)
 	var v: Dictionary = w.village
 	var inv: Inventory = w.my_inventory()
 	npc_title.text = tr(p.name)
@@ -1733,7 +1776,8 @@ func _refresh_npc() -> void:
 	var role := Label.new()
 	var role_t: String = tr(ROLE_NAMES.get(p.role, ""))
 	if lives_with_us:
-		role_t = tr("Köyünde yaşıyor") + "  ·  " + tr(Quests.JOBS[p.job].name) if p.has("job") else tr("Köyünde yaşıyor")
+		role_t = tr("Köyünde yaşıyor") + "  ·  " + tr(Dynasty.job_name(v, w.structures, npc_id)) \
+			+ "  ·  " + tr("Usta %d") % Dynasty.level(v, npc_id)
 	role.text = role_t
 	role.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	role.add_theme_font_override("font", UiTheme.title_font())
@@ -1746,7 +1790,7 @@ func _refresh_npc() -> void:
 	say.add_theme_color_override("font_color", UiTheme.DARK_TEXT)
 	say.add_theme_font_size_override("font_size", UiTheme.font_size() + 1)
 	tv.add_child(say)
-	say.text = "“" + tr(GREET.get(npc_id, "")) + "”"
+	say.text = "“" + tr(GREET.get(npc_id, GREET["_villager"] if lives_with_us else GREET["_wanderer"])) + "”"
 	# Elder: the main story.
 	if p.role == "elder":
 		var q := Quests.main_quest(v)
@@ -1761,7 +1805,7 @@ func _refresh_npc() -> void:
 		_quest_card(sq, inv, func(): w._to_server("request_quest", [npc_id, "side"]),
 			int(v.get("side", {}).get(npc_id, 0)))
 	# Recruit.
-	if p.has("recruit_rep") and not lives_with_us:
+	if (p.has("recruit_rep") or p.get("role", "") == "wanderer") and not lives_with_us:
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", UiTheme.card_box(12))
 		npc_box.add_child(card)
@@ -1773,44 +1817,75 @@ func _refresh_npc() -> void:
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		var beds := Quests.free_beds(v, w.structures)
-		l.text = tr("Köyüne katılabilir: %s. Gerekli itibar %d (sende %d), boş yatak %d.") % [
-			tr(Quests.JOBS[p.job].name), int(p.recruit_rep), int(v.get("rep", 0)), maxi(beds, 0)]
+		var pref: String = Dynasty.PREFER.get(p.get("job", ""), "")
+		var pref_t: String = tr(Dynasty.WORK[pref].job) if pref != "" else tr("Her iş")
+		l.text = tr("Köyüne katılabilir (%s). Gerekli itibar %d (sende %d), boş yatak %d.") % [
+			pref_t, int(p.get("recruit_rep", 0)), int(v.get("rep", 0)), maxi(beds, 0)]
 		h.add_child(l)
 		var b := UiTheme.button("Köye davet et", func(): w._to_server("request_quest", [npc_id, "recruit"]), "", true)
-		b.disabled = int(v.get("rep", 0)) < int(p.recruit_rep) or beds <= 0
+		b.disabled = int(v.get("rep", 0)) < int(p.get("recruit_rep", 0)) or beds <= 0
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(b)
-	# Trader.
-	if p.role == "trader":
-		npc_box.add_child(_section("Takas", tr("İtibar: %d") % int(v.get("rep", 0))))
-		for i in ItemDB.TRADES.size():
-			var t: Dictionary = ItemDB.TRADES[i]
-			var card := PanelContainer.new()
-			card.add_theme_stylebox_override("panel", UiTheme.card_box(8))
-			npc_box.add_child(card)
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", 10)
-			card.add_child(h)
-			for k in t.give:
-				h.add_child(_chip(k, int(t.give[k]), inv.count(k) >= int(t.give[k]) if inv else false))
-			var arrow := Label.new()
-			arrow.text = "→"
-			arrow.add_theme_color_override("font_color", UiTheme.BRONZE_LIGHT)
-			arrow.add_theme_font_size_override("font_size", 24)
-			h.add_child(arrow)
-			for k in t.get:
-				h.add_child(_chip(k, int(t.get[k]), true, true))
-			var sp := Control.new()
-			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			h.add_child(sp)
-			var need_rep := int(t.get("rep", 0))
-			var locked := int(v.get("rep", 0)) < need_rep
-			var idx := i
-			var b := UiTheme.button(tr("İtibar %d") % need_rep if locked else tr("Takas et"), func():
-				w._to_server("request_trade", [idx]), "", not locked)
-			b.disabled = locked or inv == null or not inv.has_all(t.give)
-			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(b)
+	# Trader: a market. Sell what has a price, buy her stock with silver.
+	if p.get("role", "") == "trader":
+		_market(inv, v)
+
+func _market(inv: Inventory, v: Dictionary) -> void:
+	var w: World = Game.world
+	var silver := inv.count("silver") if inv else 0
+	npc_box.add_child(_section("Pazar", tr("Gümüşün: %d  ·  İtibar: %d") % [silver, int(v.get("rep", 0))]))
+	var bargain := 1.0 + 0.04 * Skills.level(w.my_skills, "trade")
+	npc_box.add_child(_section("Sat", ""))
+	var seen := {}
+	if inv:
+		for sl in inv.slots:
+			if sl.is_empty() or seen.has(sl.id) or not ItemDB.PRICES.has(sl.id) or sl.id == "silver":
+				continue
+			seen[sl.id] = true
+			var id: String = sl.id
+			var have := inv.count(id)
+			var unit := int(floor(ItemDB.price(id) * bargain))
+			_market_row(id, have, tr("%d gümüş") % unit, [
+				[tr("Sat 1"), func(): w._to_server("request_market", [id, false, 1]), true],
+				[tr("Hepsini sat (%d)") % have, func(): w._to_server("request_market", [id, false, have]), have > 1]])
+	if seen.is_empty():
+		npc_box.add_child(UiTheme.dim("Satacak bir şeyin yok."))
+	npc_box.add_child(_section("Satın al", tr("Tüccar bunları getirebilir.")))
+	for id in ItemDB.STOCK:
+		var need := int(ItemDB.STOCK_REP.get(id, 0))
+		var locked := int(v.get("rep", 0)) < need
+		var unit := int(ceil(ItemDB.buy_price(id) / bargain))
+		var five := ItemDB.stack_size(id) >= 5
+		var item: String = id
+		_market_row(id, -1, tr("İtibar %d") % need if locked else tr("%d gümüş") % unit, [
+			[tr("Al 1"), func(): w._to_server("request_market", [item, true, 1]), not locked and silver >= unit],
+			[tr("Al 5"), func(): w._to_server("request_market", [item, true, 5]), five and not locked and silver >= unit * 5]])
+
+func _market_row(id: String, have: int, price_t: String, buttons: Array) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UiTheme.card_box(8))
+	npc_box.add_child(card)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	card.add_child(h)
+	h.add_child(UiTheme.icon_rect(ItemDB.icon(id), 40))
+	var l := Label.new()
+	l.text = ItemDB.item_name(id) + (("  x%d" % have) if have > 0 else "")
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.clip_text = true
+	h.add_child(l)
+	var pl := Label.new()
+	pl.text = price_t
+	pl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	pl.add_theme_color_override("font_color", UiTheme.BRONZE_LIGHT)
+	h.add_child(pl)
+	for bd in buttons:
+		var b := UiTheme.button(bd[0], bd[1], "", false)
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.disabled = not bd[2]
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(b)
 
 ## Icon + count; count green/red when `ok_color` decides it.
 func _chip(id: String, n: int, ok: bool, neutral := false) -> Control:
@@ -1895,14 +1970,20 @@ func _refresh_village() -> void:
 		c.queue_free()
 	var w: World = Game.world
 	var v: Dictionary = w.village
+	var st: Dictionary = w.structures
+	var store_key: String = w._village_storage() if Game.is_server() else _guess_store()
+	var store: Inventory = w.inventories.get(store_key) if store_key != "" else null
+	var day := int(v.get("day", 1))
+	var mood := Dynasty.mood(v)
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 18)
+	top.add_theme_constant_override("separation", 12)
 	village_box.add_child(top)
-	for e in [[tr("Gün"), str(int(v.get("day", 1)))],
-			[tr("Ev"), str(Quests.houses(w.structures))],
-			[tr("Köylü"), "%d / %d" % [v.get("villagers", {}).size(), Quests.houses(w.structures) * 2]]]:
+	for e in [[tr("Gün"), "%d · %s" % [day, tr(Farming.season_name(day))]],
+			[tr("Köylü"), "%d / %d" % [v.get("villagers", {}).size(), Quests.houses(st) * 2]],
+			[tr("Ruh hali"), "%s %d" % [tr(Dynasty.mood_text(mood)), mood]],
+			[tr("Depodaki gümüş"), str(store.count("silver") if store else 0)]]:
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UiTheme.card_box(14))
+		card.add_theme_stylebox_override("panel", UiTheme.card_box(12))
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(card)
 		var cv := VBoxContainer.new()
@@ -1910,62 +1991,173 @@ func _refresh_village() -> void:
 		var k := UiTheme.dim(e[0])
 		k.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		cv.add_child(k)
-		var n := UiTheme.title(e[1], 30)
+		var n := UiTheme.title(e[1], 24)
 		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		cv.add_child(n)
-	var rep_row := HBoxContainer.new()
-	rep_row.add_theme_constant_override("separation", 12)
-	var rl := Label.new()
-	rl.text = tr("Obadaki itibarın")
-	rl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	rep_row.add_child(rl)
-	var rb := _bar(UiTheme.BRONZE, Vector2(260, 18))
-	rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rb.value = minf(100.0, float(v.get("rep", 0)))
-	rep_row.add_child(rb)
-	var rv := Label.new()
-	rv.text = str(int(v.get("rep", 0)))
-	rep_row.add_child(rv)
-	village_box.add_child(rep_row)
+	var mb := _bar(UiTheme.GOOD if mood >= 55 else (UiTheme.BRONZE if mood >= 35 else UiTheme.BAD), Vector2(260, 14))
+	mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mb.value = mood
+	village_box.add_child(mb)
+	var warns := []
 	if v.get("hungry", false):
+		warns.append("Köylüler aç! Ortak depoya yiyecek koy, yoksa çalışmazlar.")
+	if store == null and not v.get("villagers", {}).is_empty():
+		warns.append("Köyün ortak deposu yok: köylüler ürettiklerini koyacak yer bulamıyor.")
+	if not Dynasty.has_well(st) and not v.get("villagers", {}).is_empty():
+		warns.append("Kuyu yok: köylüler su tulumu içiyor, mutfak çorba yapamıyor.")
+	if Farming.season(day) == 3:
+		warns.append("Kış: her ev için gece 3 odun yakılır. Ateşten uzakta kürk pelerinsiz üşürsün.")
+	if mood < 40:
+		warns.append("Köylüler huzursuz: vergi ödemiyorlar. Çeşitli yiyecek, kuyu ve bira ruh halini yükseltir.")
+	for t in warns:
 		var hl := Label.new()
-		hl.text = tr("Köylüler aç! Ortak depoya yiyecek koy, yoksa çalışmazlar.")
+		hl.text = tr(t)
 		hl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		hl.add_theme_color_override("font_color", UiTheme.BAD)
 		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		village_box.add_child(hl)
-	village_box.add_child(_section("Köylüler", tr("Ürettikleri ortak depoya gider.")))
+	# Villagers and their jobs.
+	village_box.add_child(_section("Köylüler", tr("İşlerini seç; ürettikleri ortak depoya gider.")))
 	if v.get("villagers", {}).is_empty():
-		var e := UiTheme.dim("Henüz kimse köyünde yaşamıyor. Göçer obasındaki insanlara yardım et; ev kurdukça yanına gelirler.")
+		var e := UiTheme.dim("Henüz kimse köyünde yaşamıyor. Ev kur: göçmenler gelir, obadakiler itibarınla katılır.")
 		e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		village_box.add_child(e)
 	for id in v.get("villagers", {}):
-		var p: Dictionary = Quests.PEOPLE[id]
+		var p: Dictionary = Dynasty.person(id)
 		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UiTheme.card_box(12))
+		row.add_theme_stylebox_override("panel", UiTheme.card_box(10))
 		village_box.add_child(row)
 		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 12)
+		h.add_theme_constant_override("separation", 10)
 		row.add_child(h)
 		var nl := Label.new()
-		nl.text = tr(p.name)
+		nl.text = tr(p.get("name", id))
 		nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		nl.add_theme_font_override("font", UiTheme.bold())
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(nl)
-		if p.has("job"):
-			var job: Dictionary = Quests.JOBS[p.job]
-			var jl := UiTheme.dim(tr(job.name))
-			jl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-			jl.autowrap_mode = TextServer.AUTOWRAP_OFF
-			h.add_child(jl)
-			for k in job.items:
-				h.add_child(_chip(k, int(job.items[k]), true, true))
+		var lv := UiTheme.dim(tr("Usta %d") % Dynasty.level(v, id))
+		lv.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		h.add_child(lv)
+		var job_t := tr(Dynasty.job_name(v, st, id))
+		var sid := int(v.get("work", {}).get(id, -1))
+		if st.has(sid):
+			job_t += " · " + tr(ItemDB.BUILDABLES[st[sid].t].name)
+		var vid: String = id
+		var b := UiTheme.button(job_t + "  ▸", func():
+			w._to_server("request_assign", [vid, Dynasty.next_job(w.village, w.structures, vid)]), "", false)
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.custom_minimum_size.x = 250
+		h.add_child(b)
+	# Workplaces.
+	var wps := Dynasty.workplaces(st)
+	village_box.add_child(_section("İş yerleri", tr("İnşa menüsünden kur, köylü ata.")))
+	if wps.is_empty():
+		var e2 := UiTheme.dim("Henüz iş yeri yok. Odunluk, taşçı ocağı, toplayıcı ve avcı kulübesiyle başla; atölye, mutfak, tabakhane ve tunç ocağı ürünleri işler.")
+		e2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		village_box.add_child(e2)
+	for wsid in wps:
+		var t: String = st[wsid].t
+		var def: Dictionary = Dynasty.WORK[t]
+		var row := PanelContainer.new()
+		row.add_theme_stylebox_override("panel", UiTheme.card_box(10))
+		village_box.add_child(row)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		row.add_child(h)
+		h.add_child(UiTheme.icon_rect(ItemDB.icon(t), 40))
+		var nl := Label.new()
+		nl.text = "%s  (%d/%d)" % [tr(ItemDB.BUILDABLES[t].name), Dynasty.workers_at(v, wsid).size(), int(def.slots)]
+		nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		nl.custom_minimum_size.x = 220
+		h.add_child(nl)
+		var chips := HFlowContainer.new()
+		chips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chips.add_theme_constant_override("h_separation", 10)
+		h.add_child(chips)
+		for m in def.get("make", []):
+			for k in m.items:
+				chips.add_child(_chip(k, int(m.items[k]), true, true))
+		for c in def.get("convert", []):
+			var out_id: String = c[0]
+			if Dynasty.KITCHEN.has(out_id):
+				out_id = Dynasty.KITCHEN[out_id].out.keys()[0]
+			chips.add_child(UiTheme.icon_rect(ItemDB.icon(out_id), 30))
+		if def.get("farm", false):
+			chips.add_child(_chip("grain", 5, true, true))
+		if def.has("tool"):
+			var tl := UiTheme.dim(tr("Depoda %s varsa +%%50") % ItemDB.item_name(def.tool[def.tool.size() - 1]))
+			tl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			tl.add_theme_font_size_override("font_size", 13)
+			chips.add_child(tl)
+	# Blueprints in progress.
+	var bps := []
+	for bsid in st:
+		if ItemDB.BUILDABLES[st[bsid].t].has("work") and not Quests.complete(st[bsid]):
+			bps.append(bsid)
+	if not bps.is_empty():
+		village_box.add_child(_section("Yapım halinde", tr("Çekiçle vur, malzeme çantandan ya da yakındaki depodan gelir.")))
+		for bsid in bps:
+			var bt: String = st[bsid].t
+			var bl := Label.new()
+			bl.text = "%s — %d/%d · %s %s" % [tr(ItemDB.BUILDABLES[bt].name), int(st[bsid].state.build),
+				int(ItemDB.BUILDABLES[bt].work), tr("sıradaki:"), ItemDB.cost_text(w.stage_cost(bt, int(st[bsid].state.build)))]
+			bl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			village_box.add_child(bl)
+	# Storage at a glance.
+	if store:
+		village_box.add_child(_section("Ortak depo", ""))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 14)
+		village_box.add_child(flow)
+		var food := 0
+		for f in Quests.FOOD + ["stew", "porridge", "cheese", "milk"]:
+			food += store.count(f)
+		flow.add_child(_chip("flatbread", food, food >= v.get("villagers", {}).size() * 2, false))
+		for k in ["wood", "stone", "plank", "rope", "hide", "leather", "copper_ore", "bronze", "beer"]:
+			if store.count(k) > 0:
+				flow.add_child(_chip(k, store.count(k), true, true))
 	village_box.add_child(_section("Savunma", ""))
 	var dl := UiTheme.dim("Haydutlar geceleri ortak depoya saldırır. Çit ve taş duvarla yollarını kes, depoyu köyün ortasına koy.")
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	village_box.add_child(dl)
-	if not v.get("flags", {}).get("raids", false):
-		var sl := UiTheme.dim("(İlk evini kurana kadar haydutlar seni fark etmez.)")
-		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		village_box.add_child(sl)
+
+## Client: the storage nearest the village (same rule as the host).
+func _guess_store() -> String:
+	var w: World = Game.world
+	var c: Variant = w.village_center()
+	if c == null:
+		return ""
+	var best := ""
+	var bd := 60.0
+	for sid in w.structures:
+		if w.structures[sid].t == "storage":
+			var d: float = w.structures[sid].p.distance_to(c)
+			if d < bd and w.inventories.has("s:%d" % sid):
+				bd = d
+				best = "s:%d" % sid
+	return best
+
+func open_village() -> void:
+	_open(inv_win)
+	inv_tabs.current_tab = 2
+	_refresh_all()
+	Sfx.play("open")
+
+var _cold_label: Label
+
+## Winter: "Üşüyorsun" warning under the status bars.
+func set_cold(on: bool) -> void:
+	if _cold_label == null:
+		if not on:
+			return
+		_cold_label = UiTheme.outlined(Label.new(), 18)
+		_cold_label.text = tr("Üşüyorsun! Ateşe, eve git ya da kürk pelerin edin.")
+		_cold_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		_cold_label.add_theme_color_override("font_color", Color(0.65, 0.85, 1.0))
+		_cold_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_cold_label.offset_top = 150
+		_cold_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		add_child(_cold_label)
+	_cold_label.visible = on

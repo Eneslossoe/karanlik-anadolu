@@ -222,6 +222,111 @@ func _finish(tag: String) -> void:
 
 ## Farming: build a field, sow, water, grow, harvest, bake bread; a farmer
 ## villager tends a field; nothing grows in winter.
+## v0.7 village life: workplaces, villagers at work, converters, mood, tax,
+## newcomers, tool wear, stations, winter.
+func _dynasty_checks(me: Player, inv: Inventory, near: Vector3) -> void:
+	var world: World = me.get_parent().get_parent() as World
+	if world == null:
+		world = Game.world
+	var c := near + Vector3(-14, 0, 6)
+	c.y = world.tg.height_at(c.x, c.z)
+	me.global_position = c + Vector3(0, 0.5, 4.5)
+	await _wait(0.3)
+	# Woodshed: blueprint, then built stage by stage.
+	world._to_server("request_build", ["woodshed", c, 0.0])
+	await _wait(0.3)
+	var ws := _first_of("woodshed")
+	_check("workplace_blueprint", ws >= 0, world.build_blocker("woodshed", c, 0.0))
+	if ws < 0:
+		return
+	for k in ItemDB.BUILDABLES.woodshed.cost:
+		inv.add(k, int(ItemDB.BUILDABLES.woodshed.cost[k]))
+	for i in int(ItemDB.BUILDABLES.woodshed.work):
+		world._to_server("request_structure", [ws])
+		await _wait(0.05)
+	_check("workplace_built", Quests.complete(world.structures[ws]), str(world.structures[ws].state))
+	# A storage next to it and a villager who goes to work there.
+	var sp := c + Vector3(0, 0, -7)
+	sp.y = world.tg.height_at(sp.x, sp.z)
+	var stsid: int = world.next_sid
+	world.next_sid += 1
+	world.structures[stsid] = {"t": "storage", "p": sp, "r": 0.0, "state": {}}
+	world.inventories["s:%d" % stsid] = Inventory.new(World.STORAGE_INV)
+	world.add_structure(stsid, world._structure_wire(stsid))
+	var store_key := world._village_storage()
+	_check("village_storage", store_key != "", str(world.village_center()))
+	if store_key == "":
+		return
+	var store: Inventory = world.inventories[store_key]
+	world.village.villagers["muwa"] = true
+	Dynasty.auto_assign(world.village, world.structures)
+	_check("villager_assigned", int(world.village.work.get("muwa", -1)) == ws, str(world.village.get("work")))
+	world.village.mood = 60
+	world.village.hungry = false
+	var wood0 := store.count("wood")
+	Dynasty.work_hour(world, store, 10)
+	_check("villager_works", store.count("wood") > wood0, str(store.count("wood")))
+	# Workshop turns wood into planks (converter).
+	var wp := c + Vector3(9, 0, 0)
+	wp.y = world.tg.height_at(wp.x, wp.z)
+	var wsid: int = world.next_sid
+	world.next_sid += 1
+	world.structures[wsid] = {"t": "workshop", "p": wp, "r": 0.0, "state": {}}
+	world.add_structure(wsid, world._structure_wire(wsid))
+	world.village.villagers["tawa"] = true
+	world._to_server("request_assign", ["tawa", wsid])
+	await _wait(0.1)
+	store.add("wood", 6)
+	Dynasty.work_hour(world, store, 11)
+	_check("converter_planks", store.count("plank") >= 2, str(store.to_array()))
+	# Station crafting at the workshop.
+	me.global_position = wp + Vector3(0, 0.5, 3.0)
+	await _wait(0.2)
+	inv.add("wood", 3)
+	var pl0 := inv.count("plank")
+	world._to_server("request_craft", ["plank"])
+	await _wait(0.2)
+	_check("station_craft", inv.count("plank") == pl0 + 2)
+	# Evening meal and mood, then the season's tax.
+	store.add("flatbread", 4)
+	store.add("berries", 4)
+	store.add("cooked_meat", 4)
+	Dynasty.evening(world, store)
+	_check("villagers_fed", not world.village.hungry and Dynasty.mood(world.village) > 60, str(world.village.mood))
+	var s0 := store.count("silver")
+	Dynasty.season_tax(world, store)
+	_check("season_tax", store.count("silver") > s0)
+	# A newcomer arrives (a free bed: one house, two villagers -> add a second house).
+	world.village.villagers.erase("tawa")
+	var nid := Dynasty.newcomer(world, RandomNumberGenerator.new())
+	world.npcs.sync_people()
+	_check("newcomer_arrives", nid != "" and world.npcs.npcs.has(nid), str(world.village.get("people")))
+	if nid != "":
+		me.global_position = world.npcs.position_of(nid) + Vector3(1.5, 0.5, 0)
+		await _wait(0.3)
+		world._to_server("request_quest", [nid, "recruit"])
+		await _wait(0.2)
+		_check("newcomer_recruited", world.village.villagers.has(nid))
+	# Tools wear out.
+	inv.add("stone_axe", 1)
+	var tid: int = _nearest_resource(me.global_position, "common")
+	if tid >= 0:
+		me.global_position = world.resources[tid].p + Vector3(1.5, 0.5, 0)
+		await _wait(0.2)
+		world._to_server("request_gather", [tid])
+		await _wait(0.2)
+		var worn := false
+		for sl in inv.slots:
+			if sl.get("id", "") == "stone_axe" and int(sl.get("d", 999)) < int(ItemDB.ITEMS.stone_axe.dur):
+				worn = true
+		_check("tool_wears", worn)
+	# Winter visuals and cold.
+	Seasons.apply(world, 3)
+	await _wait(0.3)
+	var sn: Seasons = world.get_node_or_null("Seasons")
+	_check("winter_snow", sn != null and sn.season == 3)
+	Seasons.apply(world, 0)
+
 func _farm_checks(me: Player, inv: Inventory, near: Vector3) -> void:
 	var fp := Vector3.ZERO
 	for i in 40:
@@ -248,10 +353,11 @@ func _farm_checks(me: Player, inv: Inventory, near: Vector3) -> void:
 		return
 	world.village.day = 1
 	inv.add("grain_seed", 3)
+	var seeds0 := inv.count("grain_seed")
 	world._to_server("request_structure", [fid])
 	await _wait(0.2)
 	var st: Dictionary = world.structures[fid].state
-	_check("field_sown", st.get("crop", "") == "wheat" and inv.count("grain_seed") == 0, str(st))
+	_check("field_sown", st.get("crop", "") == "wheat" and inv.count("grain_seed") == seeds0 - 3, str(st))
 	inv.add("water_skin", 1)
 	world._to_server("request_structure", [fid])
 	await _wait(0.2)
@@ -543,17 +649,22 @@ func _run_smoke() -> void:
 	me.global_position = world.npcs.position_of("kubaba") + Vector3(1.5, 0.5, 0)
 	await _wait(0.3)
 	inv.add("hide", 2)
-	var arrows := inv.count("arrow")
-	world._to_server("request_trade", [0])
+	var silver0 := inv.count("silver")
+	world._to_server("request_market", ["hide", false, 2])
 	await _wait(0.2)
-	_check("trade", inv.count("arrow") == arrows + 10)
+	_check("market_sell", inv.count("silver") == silver0 + 8, str(inv.count("silver")))
+	var seeds0 := inv.count("grain_seed")
+	world._to_server("request_market", ["grain_seed", true, 2])
+	await _wait(0.2)
+	_check("market_buy", inv.count("grain_seed") == seeds0 + 2 and inv.count("silver") == silver0 + 4,
+		str(inv.count("silver")))
 	# Locked building is refused until learned; after that a house stands.
 	var hp := Vector3(TerrainGen.SETTLEMENT.x + 30, 0, TerrainGen.SETTLEMENT.y - 30)
 	hp.y = world.tg.height_at(hp.x, hp.z)
 	me.global_position = hp + Vector3(0, 0.5, 4.5)
 	await _wait(0.3)
-	for k in {"wood": 30, "stone": 30, "fiber": 10}:
-		inv.add(k, {"wood": 30, "stone": 30, "fiber": 10}[k])
+	for k in ItemDB.BUILDABLES.house.cost:
+		inv.add(k, int(ItemDB.BUILDABLES.house.cost[k]))
 	var n_before := world.structures.size()
 	world._to_server("request_build", ["house", hp, 0.0])
 	await _wait(0.2)
@@ -565,9 +676,16 @@ func _run_smoke() -> void:
 	await _wait(0.3)
 	var hsid := _first_of("house")
 	_check("house_blueprint", hsid >= 0 and Quests.houses(world.structures) == 0, reason)
+	for h in ["hammer", "stone_pick", "bronze_pick"]:
+		inv.remove(h, inv.count(h))
+	world._to_server("request_structure", [hsid])
+	await _wait(0.1)
+	_check("build_needs_hammer", int(world.structures[hsid].state.build) == 0)
+	inv.add("hammer", 1)
 	for i in int(ItemDB.BUILDABLES.house.work):
 		world._to_server("request_structure", [hsid])
 		await _wait(0.05)
+	_check("build_uses_materials", inv.count("rope") == 0 and inv.count("hammer") == 1, str(inv.to_array()))
 	_check("house_built", Quests.houses(world.structures) == 1, str(world.structures.get(hsid, {}).get("state", {})))
 	# Trap catches are collected.
 	var tp := hp + Vector3(8, 0, 0)
@@ -592,6 +710,7 @@ func _run_smoke() -> void:
 	else:
 		_check("trap_collect", false, "trap not built: " + world.build_blocker("trap", tp, 0.0))
 	await _farm_checks(me, inv, hp)
+	await _dynasty_checks(me, inv, hp)
 	await _combat_checks(me)
 	# A raid sends bandits at the village.
 	world._start_raid(world.village_center())
@@ -643,9 +762,9 @@ func _run_smoke() -> void:
 	await _wait(1.5)
 	_check("load_structures", world.structures.size() == n_structures)
 	_check("load_village", int(world.village.get("quest", 0)) == 1 and world.village.flags.get("house", false))
-	_check("load_fire_inventory", world.inventories.has(fkey) and world.inventories[fkey].count("cooked_meat") == 1)
+	_check("load_fire_inventory", world.inventories.has(fkey) and world.inventories[fkey].count("cooked_meat") >= 1)
 	_check("load_storage", world.inventories["s:0"].count("wood") > 0)
-	_check("load_inventory", world.my_inventory().count("stone_axe") == 1)
+	_check("load_inventory", world.my_inventory().count("stone_axe") >= 1 and world.my_inventory().count("hammer") == 1)
 	_check("load_resources", world.res_hp.size() == saved_res, "%d/%d" % [world.res_hp.size(), saved_res])
 	_check("load_seed", world.tg.seed == 4242)
 	_finish("SMOKE")
