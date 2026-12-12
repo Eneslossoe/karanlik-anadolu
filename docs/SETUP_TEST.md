@@ -88,7 +88,7 @@ godot --path . -- --shots /tmp/shots
 # Ana menü sayfaları, Türkçe ve İngilizce
 godot --path . -- --menu-shots /tmp/menu
 ```
-Son durum (v0.4.0): duman testi 35/35 GEÇTİ. Çok oyunculu test GEÇTİ: host 12/12, her istemci 9/9. İstemci testi ağ taramasıyla oyunu bulup **oda koduyla** katılıyor. Bütün süreçler aynı makinede koştu; ayrı cihazlarla gerçek Wi-Fi testi yapılmadı.
+Son durum (v0.7.0): duman testi 77/77 GEÇTİ (köy ekonomisi kontrolleri dahil: iş yeri inşası, köylü işi, kalas üretimi, akşam yemeği, mevsim vergisi, göçmen, alet aşınması, kış karı). Çok oyunculu test GEÇTİ: host 12/12, her istemci 9/9. İstemci testi ağ taramasıyla oyunu bulup **oda koduyla** katılıyor. Bütün süreçler aynı makinede koştu; ayrı cihazlarla gerçek Wi-Fi testi yapılmadı.
 Windows .exe ve APK **gerçek cihazda test edilmedi**: yalnızca üretildiler ve APK imzası doğrulandı.
 
 ## Asset hattı

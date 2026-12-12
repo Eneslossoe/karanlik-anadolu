@@ -2091,6 +2091,7 @@ func _refresh_village() -> void:
 			var tl := UiTheme.dim(tr("Depoda %s varsa +%%50") % ItemDB.item_name(def.tool[def.tool.size() - 1]))
 			tl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			tl.add_theme_font_size_override("font_size", 13)
+			tl.autowrap_mode = TextServer.AUTOWRAP_OFF
 			chips.add_child(tl)
 	# Blueprints in progress.
 	var bps := []
