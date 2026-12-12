@@ -14,6 +14,8 @@ var _release_at := -1.0
 var _t := 0.0
 var _next_atk := 0.0
 var _heavy_n := 0
+## Seconds at the start in which the bot only defends (reel: show a parry).
+var hold_off := 0.0
 
 func _init(p: Player, w: World) -> void:
 	me = p
@@ -84,6 +86,8 @@ func _physics_process(delta: float) -> void:
 		cb.lock_id = nearest
 	# Strike in the openings.
 	if nearest < 0 or cb.state not in ["", "recover"] or _t < _next_atk:
+		return
+	if _t < hold_off and stats.parry == 0:
 		return
 	var a: Dictionary = an.animals[nearest]
 	var reach := float(ItemDB.ITEMS.get(me.held, {}).get("reach", 1.6))

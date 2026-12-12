@@ -646,7 +646,7 @@ func _track(delta: float, ids: Array, dist: float, h: float, side: float, snap :
 
 ## A real fight played by the duel bot (the same AI rules as in the game).
 func _fight(type: String, n: int, wpn: String, p: Vector3, dur: float, title: String, sub: String,
-		dist := 4.6, h := 2.3, side := 1.4) -> void:
+		dist := 4.6, h := 2.3, side := 1.4, defend := 0.0) -> void:
 	_build_pop()
 	_clear_hostiles(p, 60.0)
 	_place_player(p, 0.0)
@@ -664,6 +664,7 @@ func _fight(type: String, n: int, wpn: String, p: Vector3, dur: float, title: St
 		if a.t == type and a.state == "charge" and a.target == Game.my_id():
 			ids.append(id)
 	_bot = load("res://scripts/dev/duel_bot.gd").new(me, world)
+	_bot.hold_off = defend
 	add_child(_bot)
 	_cam_on()
 	_track(0.0, ids, dist, h, side, true)
@@ -725,11 +726,12 @@ func _shot_parry() -> void:
 	var p := _open_spot(Vector3(40, 0, 60), 8.0)
 	await _wait(0.3)
 	await _fight("goblin", 1, "bronze_sword", p, 6.5, "Blokla · Savuştur · Karşı Vur",
-		"Doğru anda blok: savuşturma ve ölümcül karşı darbe", 3.4, 1.9, 1.1)
+		"Doğru anda blok: savuşturma ve ölümcül karşı darbe", 3.4, 1.9, 1.1, 4.5)
 
 func _shot_bandits() -> void:
 	world.time_of_day = 17.2
 	var p := _open_spot(Vector3(-20, 0, 120), 9.0)
+	world.animals.start_raid(p + Vector3(30, 0, 30), p, 2)
 	await _wait(0.3)
 	await _fight("bandit", 2, "bronze_sword", p, 7.0, "Haydutlar Gard Alır", "Ağır darbe gardı kırar")
 
