@@ -40,6 +40,33 @@ const SPECS := {
 	"grain": ["k:crops_wheatStageB", Vector3(0, 30, 0), 1.0],
 	"grain_seed": ["Bag", Vector3(0, 30, 0), 1.0],
 	"field": ["b:field", Vector3(0, 30, 0), 1.0],
+	"silver": ["Coin_Pile", Vector3(0, 30, 0), 0.9],
+	"hammer": ["p:hammer", Vector3(0, 0, 0), 1.0],
+	"rope": ["Rope_1", Vector3(0, 30, 0), 1.0],
+	"plank": ["p:planks", Vector3(0, 25, 0), 1.0],
+	"copper_ore": ["p:copper_ore", Vector3(0, 30, 0), 1.0],
+	"tin": ["p:tin", Vector3(0, 30, 0), 1.0],
+	"bronze": ["p:ingots", Vector3(0, 25, 0), 1.0],
+	"leather": ["p:leather", Vector3(0, 0, 0), 1.0],
+	"fur_cloak": ["p:cloak", Vector3(0, 20, 0), 1.0],
+	"leather_armor": ["p:vest", Vector3(0, 20, 0), 1.0],
+	"bronze_spear": ["wb:Spear", Vector3(0, 90, -45), 1.0],
+	"milk": ["Bucket_Wooden_1", Vector3(0, 30, 0), 1.0],
+	"cheese": ["p:cheese", Vector3(0, 30, 0), 1.0],
+	"stew": ["Cauldron", Vector3(0, 30, 0), 1.0],
+	"porridge": ["p:bowl", Vector3(0, 30, 0), 1.0],
+	"beer": ["Mug", Vector3(0, 30, 0), 1.0],
+	"woodshed": ["b:woodshed", Vector3(0, 30, 0), 1.0],
+	"forager_hut": ["b:forager_hut", Vector3(0, 30, 0), 1.0],
+	"quarry": ["b:quarry", Vector3(0, 30, 0), 1.0],
+	"hunter_lodge": ["b:hunter_lodge", Vector3(0, 30, 0), 1.0],
+	"workshop": ["b:workshop", Vector3(0, 30, 0), 1.0],
+	"well": ["b:well", Vector3(0, 30, 0), 1.0],
+	"granary": ["b:granary", Vector3(0, 30, 0), 1.0],
+	"kitchen": ["b:kitchen", Vector3(0, 30, 0), 1.0],
+	"tannery": ["b:tannery", Vector3(0, 30, 0), 1.0],
+	"pen": ["b:pen", Vector3(0, 30, 0), 1.0],
+	"smithy": ["b:smithy", Vector3(0, 30, 0), 1.0],
 }
 
 var _vp: SubViewport
@@ -262,4 +289,115 @@ func _p_arrows() -> Node3D:
 		a.position = Vector3((i - 1) * 0.12, 0, 0)
 		a.rotation_degrees = Vector3(0, 90, -45 + (i - 1) * 8)
 		n.add_child(a)
+	return n
+
+func _p_hammer() -> Node3D:
+	var n := Node3D.new()
+	_add(n, _cyl(0.05, 1.1, 6), _m(Color(0.55, 0.38, 0.2)), Vector3(0, 0, 0))
+	_add(n, BoxMesh.new(), _m(Color(0.45, 0.43, 0.4), 0.6), Vector3(0, 0.55, 0), Vector3.ZERO, Vector3(0.5, 0.2, 0.2))
+	n.rotation_degrees = Vector3(0, 0, -40)
+	var h := Node3D.new()
+	h.add_child(n)
+	return h
+
+func _p_planks() -> Node3D:
+	var n := Node3D.new()
+	var m := _m(Color(0.82, 0.62, 0.38))
+	var m2 := _m(Color(0.74, 0.54, 0.32))
+	for i in 3:
+		_add(n, BoxMesh.new(), m if i % 2 == 0 else m2, Vector3(0, i * 0.11, 0), Vector3(0, (i - 1) * 9, 0), Vector3(1.3, 0.1, 0.3))
+	return n
+
+func _ore(rock: Color, fleck: Color) -> Node3D:
+	var n := Node3D.new()
+	var r := AssetLibrary.instance("Rock_Medium_1")
+	n.add_child(r)
+	var f := _m(fleck, 0.35)
+	f.metallic = 0.7
+	for gi in r.find_children("*", "MeshInstance3D", true, false):
+		var mi := gi as MeshInstance3D
+		mi.material_override = _m(rock)
+		if mi.mesh == null:
+			continue
+		var box := mi.mesh.get_aabb()
+		var c := box.get_center()
+		var e := box.size * 0.42
+		for p in [Vector3(0.6, 0.7, 0.5), Vector3(-0.5, 0.8, 0.3), Vector3(0.1, 0.9, -0.4), Vector3(0.7, 0.3, -0.3), Vector3(-0.2, 0.5, 0.8)]:
+			_add(mi, _sph(box.size.x * 0.09, 6), f, c + Vector3(p.x * e.x, p.y * e.y - e.y * 0.3, p.z * e.z))
+		break
+	return n
+
+func _p_copper_ore() -> Node3D:
+	return _ore(Color(0.45, 0.4, 0.36), Color(0.85, 0.45, 0.2))
+
+func _p_tin() -> Node3D:
+	return _ore(Color(0.35, 0.36, 0.4), Color(0.82, 0.84, 0.88))
+
+func _p_ingots() -> Node3D:
+	var n := Node3D.new()
+	var m := _m(Color(0.8, 0.52, 0.24), 0.35)
+	m.metallic = 0.8
+	for p in [Vector3(-0.2, 0, 0), Vector3(0.2, 0, 0), Vector3(0, 0.16, 0)]:
+		_add(n, BoxMesh.new(), m, p, Vector3.ZERO, Vector3(0.34, 0.15, 0.8))
+	return n
+
+func _p_leather() -> Node3D:
+	var n := Node3D.new()
+	var m := _m(Color(0.42, 0.24, 0.12), 0.6)
+	_add(n, _cyl(0.32, 0.9, 12), m, Vector3.ZERO, Vector3(0, 0, 90))
+	_add(n, BoxMesh.new(), m, Vector3(0, -0.28, 0.3), Vector3(-15, 0, 0), Vector3(0.9, 0.03, 0.5))
+	var tie := _m(Color(0.25, 0.15, 0.08))
+	for x in [-0.25, 0.25]:
+		_add(n, _cyl(0.335, 0.06, 12), tie, Vector3(x, 0, 0), Vector3(0, 0, 90))
+	return n
+
+func _p_cloak() -> Node3D:
+	var n := Node3D.new()
+	var fur := _m(Color(0.52, 0.42, 0.32))
+	var c := CylinderMesh.new()
+	c.top_radius = 0.22
+	c.bottom_radius = 0.6
+	c.height = 1.1
+	c.radial_segments = 10
+	_add(n, c, fur, Vector3.ZERO)
+	_add(n, _cyl(0.3, 0.18, 10), _m(Color(0.88, 0.84, 0.76)), Vector3(0, 0.55, 0))
+	var pin := _m(Color(0.8, 0.52, 0.24), 0.35)
+	pin.metallic = 0.8
+	_add(n, _sph(0.07, 6), pin, Vector3(0, 0.5, 0.3))
+	return n
+
+func _p_vest() -> Node3D:
+	var n := Node3D.new()
+	var m := _m(Color(0.5, 0.3, 0.16), 0.6)
+	var c := CylinderMesh.new()
+	c.top_radius = 0.42
+	c.bottom_radius = 0.34
+	c.height = 0.9
+	c.radial_segments = 10
+	_add(n, c, m, Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 0.6))
+	for x in [-0.42, 0.42]:
+		_add(n, _sph(0.17, 8), m, Vector3(x, 0.4, 0))
+	var strap := _m(Color(0.28, 0.17, 0.09))
+	for y in [-0.15, 0.15]:
+		_add(n, _cyl(0.43, 0.06, 10), strap, Vector3(0, y, 0), Vector3.ZERO, Vector3(1.0, 1.0, 0.62))
+	_add(n, _cyl(0.2, 0.05, 10), _m(Color(0.15, 0.1, 0.06)), Vector3(0, 0.45, 0), Vector3.ZERO, Vector3(1.0, 1.0, 0.7))
+	return n
+
+func _p_cheese() -> Node3D:
+	var n := Node3D.new()
+	var rind := _m(Color(0.92, 0.82, 0.48), 0.6)
+	_add(n, _cyl(0.5, 0.3, 14), rind, Vector3.ZERO)
+	_add(n, _cyl(0.28, 0.24, 3), _m(Color(0.98, 0.93, 0.68), 0.7), Vector3(0.75, -0.03, 0.15), Vector3(0, 30, 0))
+	return n
+
+func _p_bowl() -> Node3D:
+	var n := Node3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.5
+	c.bottom_radius = 0.28
+	c.height = 0.32
+	c.radial_segments = 14
+	_add(n, c, _m(Color(0.55, 0.36, 0.2)), Vector3.ZERO)
+	_add(n, _cyl(0.45, 0.04, 14), _m(Color(0.86, 0.74, 0.5)), Vector3(0, 0.15, 0))
+	_add(n, _cyl(0.03, 0.8, 5), _m(Color(0.65, 0.46, 0.26)), Vector3(0.2, 0.35, 0), Vector3(0, 0, -35))
 	return n

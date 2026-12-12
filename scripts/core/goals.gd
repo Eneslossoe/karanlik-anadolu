@@ -7,11 +7,13 @@ extends RefCounted
 signal completed(title: String)
 
 ## [id, title, condition]. Conditions: {"item": id, "n": count} (owned now or
-## gained in total), {"items": {id: n}} (owned now), {"build": type}.
+## gained in total), {"items": {id: n}} (owned now), {"build": type} (placed),
+## {"built": type} (construction finished), {"villagers": n}, {"working": n}.
 const LIST := [
 	["wood", "Odun topla", {"item": "wood", "n": 5}],
 	["stone", "Taş topla", {"item": "stone", "n": 5}],
 	["axe", "Taş balta yap", {"item": "stone_axe", "n": 1}],
+	["hammer", "Çekiç yap (inşaat aleti)", {"item": "hammer", "n": 1}],
 	["fire", "Kamp ateşi kur", {"build": "campfire"}],
 	["camp", "Göçer obasını bul (pusulada sarı işaret)", {"near": "camp"}],
 	["skin", "Su tulumu yap ve doldur", {"item": "water_skin", "n": 1}],
@@ -21,6 +23,15 @@ const LIST := [
 	["shelter", "Barınak kur (doğma noktası)", {"build": "shelter"}],
 	["bow", "Yay ve 5 ok yap", {"items": {"bow": 1, "arrow": 5}}],
 	["storage", "Ortak depo kur", {"build": "storage"}],
+	["house", "Kerpiç ev inşa et (temeli at, çekiçle vur)", {"built": "house"}],
+	["woodshed", "Odunluk inşa et", {"built": "woodshed"}],
+	["villager", "Bir köylüyü köyüne davet et", {"villagers": 1}],
+	["assign", "Köylüye iş ver (Envanter › Köy)", {"working": 1}],
+	["silver", "Tüccara mal sat: 20 gümüş kazan", {"item": "silver", "n": 20}],
+	["well", "Kuyu kaz", {"built": "well"}],
+	["kitchen", "Mutfak kur, köylüler sıcak yemek yesin", {"built": "kitchen"}],
+	["pop", "Köy nüfusunu 6'ya çıkar", {"villagers": 6}],
+	["smithy", "Tunç ocağı kur, tunç dök", {"built": "smithy"}],
 ]
 const PATH := "user://goals.cfg"
 
@@ -79,6 +90,20 @@ func progress(g: Array, inv: Inventory, world: Node) -> Vector2i:
 		var p: Node3D = Game.local_player
 		var at := Vector2(p.global_position.x, p.global_position.z) if p and is_instance_valid(p) else Vector2(1e9, 0)
 		return Vector2i(1 if at.distance_to(TerrainGen.NOMAD) < 30.0 else 0, 1)
+	if c.has("built"):
+		for sid in world.structures:
+			if world.structures[sid].t == c.built and Quests.complete(world.structures[sid]):
+				return Vector2i(1, 1)
+		return Vector2i(0, 1)
+	if c.has("villagers"):
+		var nv: int = world.village.get("villagers", {}).size()
+		return Vector2i(mini(nv, int(c.villagers)), int(c.villagers))
+	if c.has("working"):
+		var nw := 0
+		for id in world.village.get("work", {}):
+			if world.structures.has(int(world.village.work[id])):
+				nw += 1
+		return Vector2i(mini(nw, int(c.working)), int(c.working))
 	if c.has("build"):
 		for sid in world.structures:
 			if world.structures[sid].t == c.build:

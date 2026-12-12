@@ -47,6 +47,11 @@ func _ready() -> void:
 	elif a.has("--ui-shots"):
 		_test = "ui-shots"
 		_run_ui_shots(Game.arg_value("--ui-shots", "user://shots"))
+	elif a.has("--village-shots"):
+		_test = "village-shots"
+		var vs: Node = load("res://scripts/dev/village_shots.gd").new()
+		add_child(vs)
+		vs.run(self, Game.arg_value("--village-shots", "user://shots"))
 	elif a.has("--reel"):
 		_test = "reel"
 		var rd: Node = load("res://scripts/dev/reel.gd").new()

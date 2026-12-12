@@ -2038,6 +2038,8 @@ func _refresh_village() -> void:
 		h.add_child(nl)
 		var lv := UiTheme.dim(tr("Usta %d") % Dynasty.level(v, id))
 		lv.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		lv.autowrap_mode = TextServer.AUTOWRAP_OFF
+		lv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(lv)
 		var job_t := tr(Dynasty.job_name(v, st, id))
 		var sid := int(v.get("work", {}).get(id, -1))
