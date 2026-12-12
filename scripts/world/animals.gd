@@ -272,10 +272,17 @@ func _set_anim(id: int, state: String) -> void:
 	var want: Array = {"idle": ["idle"], "walk": ["walkslow", "walk", "walking", "jump"],
 		"flee": ["run", "walking", "jump"], "charge": ["run", "walking", "jump"],
 		"dead": ["death", "idle"]}.get(state, ["idle"])
+	# The rigged giants' run preset hunches them onto all fours: they stride
+	# with a quickened walk instead.
+	var giant: bool = animals.has(id) and TYPES[animals[id].t].has("glb")
+	if giant and state in ["flee", "charge"]:
+		want = ["walk"]
 	for c in want:
 		if ap.has_animation(c):
 			# Models without a run clip: play the walk cycle faster.
 			ap.speed_scale = 2.0 if c == "walking" and state in ["flee", "charge"] else 1.0
+			if giant and c == "walk" and state in ["flee", "charge"]:
+				ap.speed_scale = 1.7
 			if ap.current_animation != c:
 				ap.play(c, 0.25)
 			if state == "dead" and c == "idle":

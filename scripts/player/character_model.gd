@@ -40,7 +40,7 @@ var _hand: BoneAttachment3D
 var _held := ""
 var _model: Node3D
 ## The forward swim clip lies flat at hip height: lift it to the surface.
-const SWIM_LIFT := 0.55
+const SWIM_LIFT := 0.98
 
 static func model_path(bg: String, lk: String) -> String:
 	return DIR + "%s_%s.glb" % ["female" if lk == "f" else "male", OUTFIT.get(bg, "peasant")]

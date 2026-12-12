@@ -29,7 +29,7 @@ func toast(text: String, args := []) -> void:
 ## True when the game runs a test or screenshot mode (no story popups).
 func automation() -> bool:
 	for a in user_args():
-		if a in ["--smoke", "--shots", "--ui-shots", "--fx-shots", "--mp-client", "--icons", "--menu-shots"]:
+		if a in ["--smoke", "--shots", "--ui-shots", "--fx-shots", "--mp-client", "--icons", "--menu-shots", "--reel"]:
 			return true
 	return false
 

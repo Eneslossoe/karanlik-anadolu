@@ -266,7 +266,11 @@ func _survival(delta: float, sprinting: bool) -> void:
 			regen *= 2.0
 		stats.health = minf(100.0, stats.health + regen * delta)
 
+var invulnerable := false     ## promo reel / tools only
+
 func damage(amount: float, msg: String) -> void:
+	if invulnerable:
+		return
 	stats.health -= amount
 	if amount > 15.0:
 		shake(minf(amount / 60.0, 0.6))
