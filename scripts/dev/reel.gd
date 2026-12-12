@@ -32,6 +32,10 @@ func run(m: Node) -> void:
 	world.add_child(cam)
 	_build_captions()
 	await _prepare()
+	if Game.user_args().has("--duel"):
+		await _duel_test()
+		get_tree().quit()
+		return
 	print("[REEL] start frame=", Engine.get_frames_drawn())
 	var only: String = Game.arg_value("--reel-shots", "")
 	for sh in ["title", "world", "swim", "gather", "village", "nomads", "wolves", "goblins", "cyclops", "cave", "boss", "end"]:
@@ -156,6 +160,74 @@ func _build_now(type: String, pos: Vector3, rot: float) -> void:
 		world.inventories["f:%d" % sid] = Inventory.new(world.FIRE_INV)
 	world.add_structure(sid, world._structure_wire(sid))
 	world.play_sfx_at("build", pos)
+
+# ------------------------------------------------------------------ duel balance run
+
+## --reel --duel: the duel bot fights goblin packs, a bandit gang and a
+## tekgöz with a bronze sword; prints how it went.
+func _duel_test() -> void:
+	me.invulnerable = false
+	world.hud.visible = true
+	cam.clear_current()
+	me.cam.make_current()
+	var inv := world.my_inventory()
+	world.time_of_day = 11.0
+	var bot: Node = load("res://scripts/dev/duel_bot.gd").new(me, world)
+	add_child(bot)
+	var downs := [0]
+	Game.player_down.connect(func(_c): downs[0] += 1)
+	for fight in [["spear", "goblin", 3], ["spear", "wolf", 3], ["spear", "cyclops", 1],
+			["bronze_sword", "goblin", 4], ["bronze_sword", "cyclops", 1]].slice(0, int(Game.arg_value("--duel-fights", "5"))):
+		var wpn: String = fight.pop_front()
+		for w in ["spear", "bronze_sword"]:
+			inv.remove(w, inv.count(w))
+		inv.add(wpn, 1)
+		world.inventory_changed.emit(world.inv_key(1))
+		me.equip(wpn)
+		var c := _village_c + Vector3(0, 0, 0)
+		_place_player(c, 0.0)
+		me.cam.make_current()
+		me.stats.health = 100.0
+		me.stats.stamina = 100.0
+		await _wait(0.5)
+		_summon(fight[0], me.global_position, fight[1], true)
+		var ids := []
+		for id in world.animals.animals:
+			var a: Dictionary = world.animals.animals[id]
+			if a.t == fight[0] and a.state == "charge" and a.target == Game.my_id():
+				ids.append(id)
+		var low := 100.0
+		var hp_lost := 0.0
+		var last_hp: float = me.stats.health
+		var el := 0.0
+		var limit := float(Game.arg_value("--duel-time", "70"))
+		while el < limit:
+			await _wait(0.25)
+			el += 0.25
+			if me.stats.health < last_hp:
+				hp_lost += last_hp - me.stats.health
+				bot.stats.hit_taken += 1
+			last_hp = me.stats.health
+			low = minf(low, me.stats.health)
+			var alive := 0
+			for id in ids:
+				if world.animals.animals[id].state != "dead":
+					alive += 1
+			if alive == 0:
+				break
+		var killed := 0
+		for id in ids:
+			if world.animals.animals[id].state == "dead":
+				killed += 1
+		print("[DUEL] %s vs %s x%d: killed %d in %.1fs, hp lost %.0f (lowest %.0f), downs %d, %s" % [wpn, fight[0], fight[1],
+			killed, el, hp_lost, low, downs[0], str(bot.stats)])
+		for id in ids:
+			var a: Dictionary = world.animals.animals[id]
+			if a.state != "dead":
+				a.state = "idle"
+				a.atk = ""
+		bot.stats = {"parry": 0, "block": 0, "dodge": 0, "hit_taken": 0, "strikes": 0, "kills": 0}
+	bot.queue_free()
 
 # ------------------------------------------------------------------ captions
 

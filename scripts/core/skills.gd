@@ -11,6 +11,7 @@ const SKILLS := {
 	"building": "Yapı",
 	"hunting": "Avcılık",
 	"combat": "Dövüş",
+	"farming": "Çiftçilik",
 }
 
 const BACKGROUNDS := {

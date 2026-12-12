@@ -10,6 +10,7 @@ Processed with `tools/audio/build_audio.py` (trimmed, normalised, mono, seamless
 | sfx/mine*, sfx/hit1-2, sfx/hurt1 | 37-hitspunches | qubodup |
 | sfx/eat*, sfx/drink, sfx/hurt2 | 8-wet-squish-slurp-impacts | qubodup |
 | sfx/swing1-2, sfx/hit3 | 3-melee-sounds | remaxim (orig. qubodup) |
+| sfx/block*, sfx/parry*, sfx/slash* | 20-sword-sound-effects-attacks-and-clashes | StarNinjas |
 | sfx/tree_fall | tree-chop-fall-thud | kheetor |
 | sfx/ignite | fire-crackling | AntumDeluge |
 | amb/fire | fireplace-sound-loop | PagDev |

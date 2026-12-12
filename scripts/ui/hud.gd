@@ -185,6 +185,7 @@ func _ready() -> void:
 	_build_top()
 	_build_bottom()
 	_build_boss_bar()
+	_build_foe_bar()
 	_build_windows()
 	Game.notify.connect(_toast)
 	Game.item_gained.connect(_on_gain)
@@ -633,6 +634,28 @@ func show_story(title: String, paragraphs: Array, button: String, on_close := Ca
 var boss_box: VBoxContainer
 var boss_name: Label
 var boss_bar: TextureProgressBar
+var foe_box: VBoxContainer
+var foe_name: Label
+var foe_bar: TextureProgressBar
+var lock_marker: LockMarker
+var combat_label: Label
+var _combat_tw: Tween
+
+## Four chevrons around the enemy you are locked on to.
+class LockMarker extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := 26.0
+		var t := Time.get_ticks_msec() * 0.004
+		r += sin(t) * 2.5
+		for i in 4:
+			var ang := i * PI * 0.5 + PI * 0.25
+			var dir := Vector2(cos(ang), sin(ang))
+			var tip := c + dir * r
+			var side := dir.orthogonal() * 7.0
+			var back := tip + dir * 10.0
+			draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), Color(1.0, 0.86, 0.45, 0.95))
+			draw_polyline(PackedVector2Array([tip, back + side, back - side, tip]), Color(0, 0, 0, 0.7), 1.5, true)
 
 func _build_boss_bar() -> void:
 	boss_box = VBoxContainer.new()
@@ -662,6 +685,84 @@ func _update_boss_bar() -> void:
 		boss_name.text = tr(b.name)
 		boss_bar.max_value = b.max
 		boss_bar.value = b.hp
+	_update_foe(not b.is_empty())
+
+func _build_foe_bar() -> void:
+	foe_box = VBoxContainer.new()
+	foe_box.anchor_left = 0.5
+	foe_box.anchor_right = 0.5
+	foe_box.offset_top = 112
+	foe_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	foe_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foe_box.add_theme_constant_override("separation", 1)
+	foe_box.visible = false
+	hud_layer.add_child(foe_box)
+	foe_name = Label.new()
+	foe_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	foe_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiTheme.outlined(foe_name, 20)
+	foe_box.add_child(foe_name)
+	foe_bar = _bar(Color(0.72, 0.2, 0.14), Vector2(300, 12))
+	foe_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	foe_box.add_child(foe_bar)
+	lock_marker = LockMarker.new()
+	lock_marker.size = Vector2(80, 80)
+	lock_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lock_marker.visible = false
+	hud_layer.add_child(lock_marker)
+	combat_label = Label.new()
+	combat_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	combat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combat_label.set_anchors_preset(Control.PRESET_CENTER)
+	combat_label.anchor_top = 0.5
+	combat_label.anchor_bottom = 0.5
+	combat_label.offset_left = -400
+	combat_label.offset_right = 400
+	combat_label.offset_top = 60
+	combat_label.offset_bottom = 110
+	UiTheme.outlined(combat_label, 34 if UiTheme.touch() else 30)
+	combat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combat_label.modulate.a = 0.0
+	hud_layer.add_child(combat_label)
+
+## Health of the enemy you fight (locked on, or last struck) and the lock marker.
+func _update_foe(boss_shown: bool) -> void:
+	var p: Player = Game.local_player
+	if foe_box == null or p == null or not is_instance_valid(p) or p.combat == null:
+		return
+	var id: int = p.combat.focus_id()
+	var an: Animals = Game.world.animals
+	var ok: bool = id >= 0 and an.animals.has(id) and an.animals[id].state != "dead"
+	var t: String = an.animals[id].t if ok else ""
+	foe_box.visible = ok and not (boss_shown and Animals.TYPES[t].get("boss", false))
+	if foe_box.visible:
+		foe_name.text = tr(Animals.TYPES[t].name)
+		foe_bar.max_value = 1.0
+		foe_bar.value = an.hp_frac(id)
+	lock_marker.visible = false
+	if p.combat.lock_id >= 0 and ok and p.cam:
+		var h := float(Animals.TYPES[t].get("height", 1.6)) * 0.6
+		var wp: Vector3 = an.nodes[id].global_position + Vector3(0, h, 0)
+		if not p.cam.is_position_behind(wp):
+			lock_marker.global_position = p.cam.unproject_position(wp) - lock_marker.size * 0.5
+			lock_marker.visible = true
+			lock_marker.queue_redraw()
+
+## Short combat feedback under the crosshair ("Savuşturma!", "Bloklandı" ...).
+func combat_text(text: String, color: Color) -> void:
+	if combat_label == null:
+		return
+	combat_label.text = text
+	combat_label.add_theme_color_override("font_color", color)
+	combat_label.modulate.a = 1.0
+	combat_label.scale = Vector2.ONE * 1.25
+	combat_label.pivot_offset = Vector2(400, 25)
+	if _combat_tw and _combat_tw.is_valid():
+		_combat_tw.kill()
+	_combat_tw = combat_label.create_tween()
+	_combat_tw.tween_property(combat_label, "scale", Vector2.ONE, 0.12)
+	_combat_tw.tween_interval(0.55)
+	_combat_tw.tween_property(combat_label, "modulate:a", 0.0, 0.35)
 
 # ------------------------------------------------------------------ feed
 
@@ -1465,7 +1566,8 @@ func _process(delta: float) -> void:
 		role = (tr("Kod") + " " + Net.room_code()) if Net.open else tr("Tek oyunculu")
 	else:
 		role = tr("Çok oyunculu")
-	clock_label.text = "%02d:%02d  ·  %s" % [hh, mm, role]
+	var day := int(w.village.get("day", 1))
+	clock_label.text = "%02d:%02d  ·  %s %d · %s  ·  %s" % [hh, mm, tr("Gün"), day, tr(Farming.season_name(day)), role]
 	var sun: StatIcon = clock_label.get_parent().get_node("SunIcon")
 	var night := hh < 6 or hh >= 20
 	var kind := "moon" if night else "sun"
@@ -1599,8 +1701,9 @@ func open_npc(id: String) -> void:
 	Sfx.play("open")
 
 const ROLE_NAMES := {"elder": "Obanın başı", "trader": "Tüccar", "hunter": "Avcı", "potter": "Çömlekçi",
-	"worker": "Oba halkından"}
+	"worker": "Oba halkından", "farmer": "Çiftçi"}
 const GREET := {
+	"ziti": "Toprak sabırlı olanı doyurur. Tarla sür, buğday ek, suyunu ver; kışa ambarın dolu girsin.",
 	"tarhun": "Ateşimize hoş geldin, yabancı. Bu topraklarda tek başına yaşanmaz.",
 	"kubaba": "Kervanlar artık uğramıyor. Ne getirirsen alırım, karşılığını da veririm.",
 	"pala": "Kurtlar sürüyü inceltiyor. Okun keskinse işimize yararsın.",

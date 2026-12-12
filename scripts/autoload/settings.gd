@@ -32,14 +32,15 @@ const DEFAULT_KEYS := {
 	"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
 	"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 	"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C], "interact": [KEY_E],
-	"attack": [KEY_F], "toggle_camera": [KEY_V], "inventory": [KEY_TAB, KEY_I],
+	"attack": [KEY_F], "block": [KEY_X], "dodge": [KEY_Q], "lock_on": [KEY_T], "toggle_camera": [KEY_V], "inventory": [KEY_TAB, KEY_I],
 	"build_menu": [KEY_B], "rotate_build": [KEY_R], "quick_save": [KEY_F5],
 }
 ## Order and labels for the controls screen.
 const ACTION_LABELS := {
 	"move_forward": "İleri", "move_back": "Geri", "move_left": "Sol", "move_right": "Sağ",
 	"jump": "Zıpla", "sprint": "Koş", "crouch": "Eğil", "interact": "Etkileşim",
-	"attack": "Saldır", "toggle_camera": "Kamera (FPP/TPP)", "inventory": "Envanter",
+	"attack": "Saldır (bas: hafif, basılı tut: ağır)", "block": "Blok / savuşturma (ayrıca sağ tık)",
+	"dodge": "Kaçın (yuvarlan)", "lock_on": "Hedefe kilitlen (ayrıca orta tık)", "toggle_camera": "Kamera (FPP/TPP)", "inventory": "Envanter",
 	"build_menu": "İnşa menüsü", "rotate_build": "Yapıyı döndür", "quick_save": "Hızlı kayıt",
 }
 const LANGUAGES := {"tr": "Türkçe", "en": "English"}
@@ -68,7 +69,7 @@ var auto_sprint := true
 ## healing by each player's own game.
 var difficulty := 1
 const DIFFICULTY := ["Kolay", "Normal", "Zor"]
-const TOUCH_LAYOUT_VERSION := 2
+const TOUCH_LAYOUT_VERSION := 3
 
 func _ready() -> void:
 	_immersive()

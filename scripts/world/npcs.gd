@@ -125,7 +125,7 @@ func _area(id: String) -> Array:
 func _house_door(id: String) -> Variant:
 	var hs := []
 	for sid in world.structures:
-		if world.structures[sid].t == "house":
+		if world.structures[sid].t == "house" and Quests.complete(world.structures[sid]):
 			hs.append(sid)
 	hs.sort()
 	var i: int = world.village.get("villagers", {}).keys().find(id) / 2
@@ -256,12 +256,12 @@ func has_news(id: String, inv: Inventory) -> bool:
 	match Quests.PEOPLE[id].role:
 		"elder":
 			return not Quests.main_quest(v).is_empty()
-		"hunter", "potter":
+		"hunter", "potter", "farmer":
 			if in_village(id):
 				return false
 			var d: Dictionary = Quests.PEOPLE[id]
-			if v.get("flags", {}).get("raids", false) and int(v.get("rep", 0)) >= int(d.recruit_rep) \
+			if (v.get("flags", {}).get("raids", false) or d.role == "farmer") and int(v.get("rep", 0)) >= int(d.recruit_rep) \
 					and Quests.free_beds(v, world.structures) > 0:
 				return true
-			return Quests.ready(Quests.SIDE[id], v, inv, world.structures)
+			return Quests.SIDE.has(id) and Quests.ready(Quests.SIDE[id], v, inv, world.structures)
 	return false

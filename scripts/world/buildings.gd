@@ -21,6 +21,8 @@ static func make_model(type: String) -> Node3D:
 		"fence":
 			var f := AssetLibrary.instance("Prop_WoodenFence_Single")
 			return f
+		"field":
+			return Farming.make_model()
 		"wall":
 			var root := Node3D.new()
 			root.name = "wall"
@@ -68,6 +70,26 @@ static func _house() -> Node3D:
 			n.transform = p[1]
 			root.add_child(n)
 	return root
+
+## Blueprint look for a building under construction: a pale, see-through
+## version that firms up with every round of work; solid when complete.
+static func show_progress(node: Node, s: Dictionary) -> void:
+	var done := Quests.complete(s)
+	var f := 1.0
+	if not done:
+		f = float(s.state.get("build", 0)) / float(ItemDB.BUILDABLES[s.t].get("work", 1))
+	var m: StandardMaterial3D = null
+	if not done:
+		m = StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.86, 0.74, 0.52, 0.28 + 0.5 * f)
+		m.roughness = 1.0
+	for gi in node.find_children("*", "GeometryInstance3D", true, false):
+		if gi.name.begins_with("Plinth"):
+			continue
+		(gi as GeometryInstance3D).material_override = m
+		(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if done \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Collision for a structure body (local space of the structure).
 static func add_colliders(type: String, body: CollisionObject3D, model: Node3D) -> void:

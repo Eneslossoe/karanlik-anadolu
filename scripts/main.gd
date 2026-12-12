@@ -220,6 +220,184 @@ func _finish(tag: String) -> void:
 	print("[TEST] %s_RESULT %s (%d checks, %d failed)" % [tag, "PASS" if failed == 0 else "FAIL", _log.size(), failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
+## Farming: build a field, sow, water, grow, harvest, bake bread; a farmer
+## villager tends a field; nothing grows in winter.
+func _farm_checks(me: Player, inv: Inventory, near: Vector3) -> void:
+	var fp := Vector3.ZERO
+	for i in 40:
+		var q := near + Vector3(-10.0 - (i % 8) * 5.0, 0, -6.0 + (i / 8) * 6.0)
+		q.y = world.tg.height_at(q.x, q.z)
+		if world.build_blocker("field", q, 0.0) == "":
+			fp = q
+			break
+	if fp == Vector3.ZERO:
+		_check("field_built", false, "no spot")
+		return
+	me.global_position = fp + Vector3(0, 0.5, 3.2)
+	inv.add("wood", 4)
+	inv.add("fiber", 2)
+	await _wait(0.3)
+	world._to_server("request_build", ["field", fp, 0.0])
+	await _wait(0.3)
+	var fid := -1
+	for sid in world.structures:
+		if world.structures[sid].t == "field":
+			fid = sid
+	_check("field_built", fid >= 0)
+	if fid < 0:
+		return
+	world.village.day = 1
+	inv.add("grain_seed", 3)
+	world._to_server("request_structure", [fid])
+	await _wait(0.2)
+	var st: Dictionary = world.structures[fid].state
+	_check("field_sown", st.get("crop", "") == "wheat" and inv.count("grain_seed") == 0, str(st))
+	inv.add("water_skin", 1)
+	world._to_server("request_structure", [fid])
+	await _wait(0.2)
+	st = world.structures[fid].state
+	_check("field_watered", st.get("wet", false) and inv.count("empty_skin") >= 1, str(st))
+	for h in 22:
+		Farming.grow(world.structures, 1, 8 + h)
+	st = world.structures[fid].state
+	_check("field_grows", float(st.g) > 0.9 and Farming.stage(st) >= 3, str(st))
+	for h in 10:
+		Farming.grow(world.structures, 1, 8)
+	world.set_structure_state(fid, world.structures[fid].state)
+	var node: Node = world.structure_nodes[fid]
+	var crop: MultiMeshInstance3D = node.find_child("Crop", true, false)
+	_check("field_ripe_visual", Farming.stage(world.structures[fid].state) == 4 and crop.multimesh != null \
+		and crop.multimesh.instance_count > 0)
+	var grain := inv.count("grain")
+	world._to_server("request_structure", [fid])
+	await _wait(0.2)
+	_check("field_harvest", inv.count("grain") >= grain + 6 and inv.count("grain_seed") >= 4
+		and world.structures[fid].state.get("crop", "") == "", "grain=%d seed=%d" % [inv.count("grain"), inv.count("grain_seed")])
+	var bread := inv.count("flatbread")
+	me.global_position = world.structures[_first_of("campfire")].p + Vector3(0, 0.5, 1.6)
+	inv.add("wood", 1)
+	await _wait(0.2)
+	world._to_server("request_craft", ["flatbread"])
+	await _wait(0.2)
+	_check("bake_bread", inv.count("flatbread") == bread + 2, str(inv.count("flatbread")))
+	# Winter: no growth; the farmer villager sows from the village store.
+	world.structures[fid].state = {"crop": "wheat", "g": 0.2, "wet": false}
+	Farming.grow(world.structures, 1 + Farming.SEASON_DAYS * 3, 10)
+	_check("winter_no_growth", is_equal_approx(float(world.structures[fid].state.g), 0.2))
+	world.structures[fid].state = {"crop": ""}
+	var store := Inventory.new(8)
+	store.add("grain_seed", 5)
+	world._farm_work(store)
+	_check("farmer_sows", world.structures[fid].state.get("crop", "") == "wheat" and store.count("grain_seed") == 2)
+
+func _first_of(t: String) -> int:
+	for sid in world.structures:
+		if world.structures[sid].t == t:
+			return sid
+	return -1
+
+## Melee: parry + riposte, block, dodge, an undefended blow, light combo, heavy.
+func _combat_checks(me: Player) -> void:
+	var gid := -1
+	for id in world.animals.animals:
+		if world.animals.animals[id].t == "goblin" and world.animals.animals[id].state != "dead":
+			gid = id
+			break
+	if gid < 0:
+		_check("combat_foe", false, "no goblin")
+		return
+	var g: Dictionary = world.animals.animals[gid]
+	var cb: PlayerCombat = me.combat
+	var gt: Dictionary = Animals.TYPES.goblin
+	var gf: Dictionary = Animals.FIGHT.goblin
+	# Parry: block just before the blow lands.
+	_place_foe(me, g)
+	world.animals._begin_attack(gid, g, gt, gf)
+	var w: float = g.atk_t
+	await _wait(maxf(w - 0.12, 0.0))
+	cb.block_pressed()
+	await _wait(0.3)
+	_check("combat_parry", g.get("parried_by", -1) == Game.my_id() and g.stag_t > 0.3 and me.stats.health > 99.9,
+		"parried_by=%s stag=%.2f hp=%.1f" % [g.get("parried_by", -1), g.get("stag_t", 0.0), me.stats.health])
+	cb.block_released()
+	var hp0: float = g.hp
+	cb.attack_pressed()
+	cb.attack_released()
+	await _wait(0.4)
+	_check("combat_riposte", cb.last_result == "crit" and g.hp < hp0, "%s %.0f->%.0f" % [cb.last_result, hp0, g.hp])
+	await _wait(0.6)
+	# Block: held guard takes a sliver of the damage and costs stamina.
+	_place_foe(me, g)
+	cb.block_pressed()
+	await _wait(0.6)
+	world.animals._begin_attack(gid, g, gt, gf)
+	await _wait(g.atk_t + 0.15)
+	_check("combat_block", me.stats.health < 100.0 and me.stats.health > 97.0 and me.stats.stamina < 100.0,
+		"hp=%.1f st=%.1f" % [me.stats.health, me.stats.stamina])
+	cb.block_released()
+	await _wait(0.5)
+	# Dodge: rolling through the blow (invulnerability frames).
+	_place_foe(me, g)
+	world.animals._begin_attack(gid, g, gt, gf)
+	await _wait(maxf(g.atk_t - 0.15, 0.0))
+	cb.dodge()
+	await _wait(0.4)
+	_check("combat_dodge", me.stats.health > 99.9, "hp=%.1f" % me.stats.health)
+	await _wait(0.5)
+	# No defence: the full blow and a flinch.
+	_place_foe(me, g)
+	world.animals._begin_attack(gid, g, gt, gf)
+	await _wait(g.atk_t + 0.15)
+	_check("combat_hit_taken", me.stats.health < 95.0 and cb.state == "stagger", "hp=%.1f %s" % [me.stats.health, cb.state])
+	await _wait(0.6)
+	# Light combo: three strikes chained in rhythm.
+	_place_foe(me, g)
+	var n0 := cb.strikes
+	g.no_guard = true   # no random blocks in the test
+	for i in 3:
+		cb.attack_pressed()
+		cb.attack_released()
+		await _wait(0.42)
+	await _wait(0.4)
+	_check("combat_combo", cb.strikes - n0 == 3 and cb.last_hit_id == gid, "strikes=%d hit=%d" % [cb.strikes - n0, cb.last_hit_id])
+	# Heavy: hold the attack.
+	_place_foe(me, g)
+	n0 = cb.strikes
+	cb.attack_pressed()
+	await _wait(0.9)
+	cb.attack_released()
+	await _wait(0.3)
+	_check("combat_heavy", cb.strikes - n0 == 1 and cb.last_kind == "heavy", "%d %s" % [cb.strikes - n0, cb.last_kind])
+	await _wait(0.7)
+	g.state = "idle"
+	g.atk = ""
+	g.erase("no_guard")
+	g.hp = gt.hp
+	me.stats.health = 100.0
+
+## Puts goblin `g` 1.3 m in front of the player, ready to fight, not swinging on its own.
+func _place_foe(me: Player, g: Dictionary) -> void:
+	# Anything else hostile nearby is sent off: one duel at a time.
+	for id in world.animals.animals:
+		var o: Dictionary = world.animals.animals[id]
+		if o != g and o.state != "dead" and Animals._flat_dist(o.p, me.global_position) < 40.0:
+			o.state = "idle"
+			o.timer = 60.0
+			o.atk = ""
+			o.p = o.home if Animals._flat_dist(o.home, me.global_position) > 40.0 else o.p + Vector3(60, 0, 0)
+	me.set_yaw(0.0)
+	me.stats.health = 100.0
+	me.stats.stamina = 100.0
+	g.p = me.global_position + Vector3(0, 0, -1.3)
+	g.yaw = 0.0
+	g.state = "charge"
+	g.target = Game.my_id()
+	g.timer = 30.0
+	g.cd = 99.0
+	g.atk = ""
+	g.stag_t = 0.0
+	g.hp = 400.0
+
 func _wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
 
@@ -307,7 +485,7 @@ func _run_smoke() -> void:
 			a.p = me.global_position + fwd * 1.4 + Vector3(0, -0.5, 0)
 			a.state = "idle"
 			a.timer = 5.0
-			world._to_server("request_attack", [me.global_position + Vector3(0, 0.6, 0), fwd, "stone_axe"])
+			world._to_server("request_attack", [me.global_position + Vector3(0, 0.6, 0), fwd, "stone_axe", "heavy", 0, false])
 			await _wait(0.15)
 		_check("hunt_kill", a.state == "dead")
 		world._to_server("request_butcher", [aid])
@@ -385,7 +563,12 @@ func _run_smoke() -> void:
 	var reason := world.build_blocker("house", hp, 0.0)
 	world._to_server("request_build", ["house", hp, 0.0])
 	await _wait(0.3)
-	_check("house_built", Quests.houses(world.structures) == 1, reason)
+	var hsid := _first_of("house")
+	_check("house_blueprint", hsid >= 0 and Quests.houses(world.structures) == 0, reason)
+	for i in int(ItemDB.BUILDABLES.house.work):
+		world._to_server("request_structure", [hsid])
+		await _wait(0.05)
+	_check("house_built", Quests.houses(world.structures) == 1, str(world.structures.get(hsid, {}).get("state", {})))
 	# Trap catches are collected.
 	var tp := hp + Vector3(8, 0, 0)
 	tp.y = world.tg.height_at(tp.x, tp.z)
@@ -408,6 +591,8 @@ func _run_smoke() -> void:
 		_check("trap_collect", inv.count("raw_meat") == meat + 2)
 	else:
 		_check("trap_collect", false, "trap not built: " + world.build_blocker("trap", tp, 0.0))
+	await _farm_checks(me, inv, hp)
+	await _combat_checks(me)
 	# A raid sends bandits at the village.
 	world._start_raid(world.village_center())
 	await _wait(0.2)

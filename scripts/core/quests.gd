@@ -23,6 +23,8 @@ const PEOPLE := {
 		"role": "worker", "job": "wood"},
 	"tawa":    {"name": "Toplayıcı Tawa", "look": "f", "outfit": "hunter", "at": Vector2(-6, -7),
 		"role": "worker", "job": "forage"},
+	"ziti":    {"name": "Çiftçi Ziti", "look": "f", "outfit": "gatherer", "at": Vector2(9, -5),
+		"role": "farmer", "job": "farm", "recruit_rep": 25},
 }
 
 ## What a villager brings to the village storage per working hour (07-19).
@@ -31,6 +33,8 @@ const JOBS := {
 	"stone":  {"name": "Taşçılık", "items": {"stone": 3}},
 	"forage": {"name": "Toplayıcılık", "items": {"berries": 2, "fiber": 2}},
 	"hunt":   {"name": "Avcılık", "items": {"raw_meat": 1, "hide": 1}, "every": 2},
+	## Tends the village fields (World._farm_work): sows, waters, harvests.
+	"farm":   {"name": "Çiftçilik", "items": {}},
 }
 const FOOD := ["cooked_meat", "flatbread", "berries", "mushroom", "raw_meat"]
 
@@ -85,9 +89,14 @@ static func main_quest(v: Dictionary) -> Dictionary:
 static func count_built(structures: Dictionary, type: String) -> int:
 	var n := 0
 	for sid in structures:
-		if structures[sid].t == type:
+		if structures[sid].t == type and complete(structures[sid]):
 			n += 1
 	return n
+
+## Big buildings go up as a blueprint and need work ("build" steps) first.
+static func complete(s: Dictionary) -> bool:
+	return int(s.get("state", {}).get("build", -1)) < 0 \
+		or int(s.state.build) >= int(ItemDB.BUILDABLES[s.t].get("work", 0))
 
 ## [have, need] pairs for every requirement line: [[label, have, need], ...].
 static func progress(q: Dictionary, v: Dictionary, inv: Inventory, structures: Dictionary) -> Array:

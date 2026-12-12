@@ -14,8 +14,17 @@ const CLIPS := {"idle": "idle", "walk": "walk", "jog": "jog", "sprint": "sprint"
 	"gather": "interact", "pickup": "pickup", "hit": "hit", "getup": "get_up", "death": "death",
 	"crouch": "crouch_idle", "crouch_walk": "crouch_walk", "roll": "roll", "swim": "swim",
 	"swim_idle": "swim_idle", "sit": "sit", "work": "kneel_work", "block": "block",
-	"armed_idle": "sword_idle"}
-const LOOPING := ["idle", "armed_idle", "walk", "jog", "sprint", "jump", "crouch", "crouch_walk", "swim", "swim_idle", "sit", "work"]
+	"armed_idle": "sword_idle",
+	# Universal Animation Library 2: melee, guard, farming.
+	"slash_a": "slash_a", "slash_b": "slash_b", "slash_c": "slash_c", "heavy": "heavy",
+	"lunge": "dash", "guard": "guard", "block_hit": "sword_block", "guard_break": "guard_break",
+	"knockback": "knockback", "hook": "hook", "harvest": "harvest", "plant": "plant",
+	"water": "water", "chop": "chop", "consume": "consume", "carry": "carry"}
+const LOOPING := ["idle", "armed_idle", "walk", "jog", "sprint", "jump", "crouch", "crouch_walk", "swim",
+	"swim_idle", "sit", "work", "guard", "chop", "carry"]
+## Fraction of each strike clip at which the blow lands (timed playback).
+const CONTACT := {"action": 0.27, "slash_a": 0.35, "slash_b": 0.38, "lunge": 0.34, "punch": 0.3,
+	"hook": 0.55, "heavy": 0.1}
 ## Held tool models (Quaternius Medieval Weapons, CC0).
 const TOOLS := {"stone_axe": "Axe_Small", "stone_pick": "Hammer_Small", "spear": "Spear",
 	"bow": "Bow_Wooden", "knife": "Dagger", "bronze_axe": "Axe_Small", "bronze_pick": "Hammer_Small",
@@ -154,23 +163,59 @@ func set_first_person(fp: bool) -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if fp \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
-func play_oneshot(logical: String) -> void:
+## Plays a clip once. `speed` scales it; `hold` overrides how long it blocks
+## the locomotion states (seconds, default: the clip length / speed).
+func play_oneshot(logical: String, speed := 1.0, hold := -1.0) -> void:
+	if _fallback:
+		_fallback.flash_action(hold if hold > 0.0 else 0.45)
+		return
 	if has_clip(logical):
 		_state = logical
-		anim.speed_scale = 1.0
-		anim.play(CLIPS[logical], 0.1)
-		_oneshot = anim.get_animation(CLIPS[logical]).length
+		_freeze = 0.0
+		anim.speed_scale = speed
+		anim.play(CLIPS[logical], 0.08)
+		_oneshot = anim.get_animation(CLIPS[logical]).length / maxf(speed, 0.05) if hold < 0.0 else hold
 		if logical == "death":
 			_oneshot = 1e9
+
+## Plays a strike clip so that its blow lands `windup` seconds from now.
+## Returns the speed used.
+func play_strike(logical: String, windup: float, hold := -1.0) -> float:
+	if not has_clip(logical) and not _fallback:
+		logical = "action"
+	var ln := anim.get_animation(CLIPS[logical]).length if anim and has_clip(logical) else 1.0
+	var spd := clampf(ln * float(CONTACT.get(logical, 0.35)) / maxf(windup, 0.05), 0.35, 2.6)
+	play_oneshot(logical, spd, hold)
+	return spd
 
 func clear_oneshot() -> void:
 	_oneshot = 0.0
 
-func animate(delta: float, speed: float, on_floor: bool, action: float, in_water := false, crouch := false) -> void:
+func busy() -> bool:
+	return _oneshot > 0.0
+
+## Hit-stop: freezes the pose for a moment when a blow connects.
+var _freeze := 0.0
+var _freeze_speed := 1.0
+func freeze(t: float) -> void:
+	if anim == null:
+		return
+	if _freeze <= 0.0:
+		_freeze_speed = anim.speed_scale
+	_freeze = t
+	anim.speed_scale = 0.0
+
+func animate(delta: float, speed: float, on_floor: bool, action: float, in_water := false, crouch := false,
+		guard := false) -> void:
 	if _fallback:
 		_fallback.animate(delta, speed, on_floor, action)
 		return
 	if anim == null:
+		return
+	if _freeze > 0.0:
+		_freeze -= delta
+		if _freeze <= 0.0:
+			anim.speed_scale = _freeze_speed
 		return
 	if action > 0.4 and _state != "action" and _state != "gather" and _oneshot <= 0.0:
 		play_oneshot("action" if _held != "" else "gather")
@@ -181,7 +226,9 @@ func animate(delta: float, speed: float, on_floor: bool, action: float, in_water
 	if _oneshot > 0.0:
 		return
 	var want := "armed_idle" if _held != "" else "idle"
-	if in_water:
+	if guard and not in_water and on_floor:
+		want = "guard"
+	elif in_water:
 		want = "swim" if speed > 0.4 else "swim_idle"
 	elif not on_floor:
 		want = "jump"

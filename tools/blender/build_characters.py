@@ -2,17 +2,18 @@
 
   base body (Universal Base Characters) + outfit (Modular Character Outfits -
   Fantasy) + hair (rigged to head bone) + clips (Universal Animation Library,
-  plus a few clips from the user's own mannequin.glb on the same skeleton)
+  and Universal Animation Library 2 for combat/farming, plus a few clips
+  from the user's own mannequin.glb on the same skeleton)
 
 Base body is cut to head + hands (the outfits carry their own skin), the
 junk "Icosphere" helpers are dropped, textures are capped and exported as JPEG.
 
-Usage: python build_characters.py <ubc_dir> <outfits_dir> <ual_glb> <user_mannequin_glb> <out_dir>
+Usage: python build_characters.py <ubc_dir> <outfits_dir> <ual_glb> <ual2_glb> <user_mannequin_glb> <out_dir>
 """
 import os, sys
 import bpy, bmesh
 
-UBC, OUTF, UAL, USER, OUT = sys.argv[-5:]
+UBC, OUTF, UAL, UAL2, USER, OUT = sys.argv[-6:]
 TEX = 1024
 
 VARIANTS = {
@@ -29,6 +30,15 @@ UAL_CLIPS = {
     "Sword_Attack": "attack", "Sword_Idle": "sword_idle", "Punch_Jab": "punch",
     "Swim_Fwd_Loop": "swim", "Swim_Idle_Loop": "swim_idle", "Sitting_Idle_Loop": "sit",
     "Fixing_Kneeling": "kneel_work",
+}
+## UAL2: sword combo, block, dodge dash, knockback, farming and chopping.
+UAL2_CLIPS = {
+    "Sword_Regular_A": "slash_a", "Sword_Regular_B": "slash_b", "Sword_Regular_C": "slash_c",
+    "Sword_Heavy_Combo": "heavy", "Sword_Block": "sword_block", "Sword_Dash": "dash",
+    "Idle_Shield_Loop": "guard", "Idle_Shield_Break": "guard_break", "Hit_Knockback": "knockback",
+    "Melee_Hook": "hook", "Farm_Harvest": "harvest", "Farm_PlantSeed": "plant",
+    "Farm_Watering": "water", "TreeChopping_Loop": "chop", "Consume": "consume",
+    "Walk_Carry_Loop": "carry",
 }
 USER_CLIPS = {"get_up": "get_up", "shield_broken": "block"}
 
@@ -118,7 +128,7 @@ def build(name, sex, outfit, hairs):
     hide_covered_skin(body, cloth)
     # Clips: UAL + a couple from the user's mannequin, same 65-bone skeleton.
     keep = []
-    for path, table in ((UAL, UAL_CLIPS), (USER, USER_CLIPS)):
+    for path, table in ((UAL, UAL_CLIPS), (UAL2, UAL2_CLIPS), (USER, USER_CLIPS)):
         o2, acts = imp(path)
         for a in acts:
             if a.name in table:

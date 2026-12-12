@@ -26,13 +26,18 @@ var _drag_off := Vector2.ZERO
 var _k := 1.0
 
 ## id -> [icon, default centre (fraction of screen), base diameter (900p)]
+## Attack: tap = light strike, hold = heavy. Block: hold (tap just before a
+## blow lands = parry). Dodge: roll. Lock: lock on to the nearest enemy.
 const LAYOUT := {
 	"attack":    ["sword", Vector2(0.905, 0.78), 150.0],
-	"jump":      ["jump", Vector2(0.905, 0.53), 112.0],
-	"interact":  ["hand", Vector2(0.775, 0.86), 116.0],
-	"sprint":    ["fastForward", Vector2(0.785, 0.635), 92.0],
+	"block":     ["shield", Vector2(0.78, 0.70), 104.0],
+	"dodge":     ["arrow_rotate", Vector2(0.905, 0.565), 100.0],
+	"lock":      ["target", Vector2(0.93, 0.375), 76.0],
+	"jump":      ["jump", Vector2(0.81, 0.50), 100.0],
+	"interact":  ["hand", Vector2(0.765, 0.885), 100.0],
+	"sprint":    ["fastForward", Vector2(0.69, 0.60), 88.0],
 	"crouch":    ["down", Vector2(0.665, 0.895), 86.0],
-	"rotate":    ["arrow_rotate", Vector2(0.785, 0.635), 92.0],
+	"rotate":    ["arrow_rotate", Vector2(0.69, 0.60), 88.0],
 	"cancel":    ["cross", Vector2(0.905, 0.78), 110.0],
 	"camera":    ["video", Vector2(0.705, 0.09), 76.0],
 	"build":     ["wrench", Vector2(0.78, 0.09), 76.0],
@@ -93,6 +98,11 @@ func _process(_delta: float) -> void:
 	buttons.cancel.visible = building
 	buttons.sprint.visible = not building
 	buttons.attack.visible = not building
+	buttons.block.visible = not building
+	buttons.dodge.visible = not building
+	buttons.lock.visible = not building
+	buttons.block.active = p != null and is_instance_valid(p) and p.combat != null and p.combat.blocking()
+	buttons.lock.active = p != null and is_instance_valid(p) and p.combat != null and p.combat.lock_id >= 0
 	buttons.interact.tex = UiTheme.icon("checkmark" if building else "hand")
 	buttons.crouch.active = p != null and is_instance_valid(p) and p.crouching
 	buttons.sprint.active = _sprinting
@@ -189,6 +199,7 @@ func _input(e: InputEvent) -> void:
 				var id: String = _pressed[e.index]
 				buttons[id].down = false
 				_pressed.erase(e.index)
+				_release(id)
 				_consume()
 			if e.index == _stick_idx:
 				_stick_idx = -1
@@ -207,6 +218,8 @@ func _consume() -> void:
 	get_viewport().set_input_as_handled()
 
 func _reset_touches() -> void:
+	for id in _pressed.values():
+		_release(id)
 	_stick_idx = -1
 	_look_idx = -1
 	_pressed.clear()
@@ -225,8 +238,17 @@ func _press(id: String) -> void:
 				else:
 					p.interact()
 		"attack":
-			if p:
-				p.attack()
+			if p and p.combat:
+				p.combat.attack_pressed()
+		"block":
+			if p and p.combat:
+				p.combat.block_pressed()
+		"dodge":
+			if p and p.combat:
+				p.combat.dodge()
+		"lock":
+			if p and p.combat:
+				p.combat.toggle_lock()
 		"sprint":
 			_sprint_toggle = not _sprint_toggle
 			_update_sprint()
@@ -242,6 +264,15 @@ func _press(id: String) -> void:
 			if hud: hud.toggle_build()
 		"menu":
 			if hud: hud.open_pause()
+
+func _release(id: String) -> void:
+	var p = Game.local_player
+	if p == null or not is_instance_valid(p) or p.combat == null:
+		return
+	if id == "attack":
+		p.combat.attack_released()
+	elif id == "block":
+		p.combat.block_released()
 
 func _tap(action: String, as_event := false) -> void:
 	if as_event:

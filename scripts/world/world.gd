@@ -941,7 +941,11 @@ func _prompt_raw(kind: String, ref: int) -> String:
 				"trap":
 					return tr("Kafes tuzak — Av yakalandı! Al [E]") if s.state.get("catch", "") != "" else tr("Kafes tuzak — Boş")
 				"house":
+					if not Quests.complete(s):
+						return tr("Kerpiç ev (inşaat %d/%d) — İnşa et [E]") % [int(s.state.build), int(ItemDB.BUILDABLES.house.work)]
 					return tr("Kerpiç ev — Doğma noktası yap [E]")
+				"field":
+					return field_prompt(s.state)
 				"fence", "wall":
 					return ""
 				"storage":
@@ -975,13 +979,14 @@ func local_interact(kind: String, ref: int) -> void:
 			if animals.animals.has(ref) and animals.animals[ref].state == "dead":
 				_to_server("request_butcher", [ref])
 				if Game.local_player:
-					Game.local_player.play_action()
+					Game.local_player.play_action("harvest")
 			elif Game.local_player:
 				Game.local_player.attack()
 		"resource":
 			_to_server("request_gather", [ref])
-			if Game.local_player:
-				Game.local_player.play_action()
+			if Game.local_player and ref >= 0 and ref < resources.size():
+				var rt: Dictionary = RES_TYPES[resources[ref].t]
+				Game.local_player.play_action("chop" if rt.has("tool") else "harvest")
 		"loot":
 			_to_server("request_loot", [ref])
 		"well":
@@ -1094,9 +1099,12 @@ func request_gather(id: int) -> void:
 	_gain_to(peer, got)
 	_gain_xp(peer, rt.skill, 2.0)
 
-## Melee swing. Damage depends on the held item; animals only for now.
+## Melee strike from PlayerCombat at the moment the blow lands. Damage comes
+## from the held item, combat skill and the kind of strike: light combo hits
+## (combo 0..2), heavy strikes (cleave, break guards). Animals decides what it
+## hits, blocks, ripostes and sneak attacks.
 @rpc("any_peer", "reliable")
-func request_attack(origin: Vector3, dir: Vector3, held: String) -> void:
+func request_attack(origin: Vector3, dir: Vector3, held: String, kind: String, combo: int, weak: bool) -> void:
 	if not Game.is_server():
 		return
 	var peer := _sender()
@@ -1111,9 +1119,69 @@ func request_attack(origin: Vector3, dir: Vector3, held: String) -> void:
 		dmg = float(d.get("weapon", 14.0 if d.has("tool") else 6.0))
 		reach = float(d.get("reach", 2.0))
 	dmg *= 1.0 + 0.08 * Skills.level(pinfo[peer].skills, "combat")
-	_bcast("play_sfx_at", ["swing", origin])
-	if animals.hit(peer, origin, dir.normalized(), reach, dmg):
-		_gain_xp(peer, "combat", 3.0)
+	if kind == "heavy":
+		dmg *= 2.3
+		reach += 0.3
+	else:
+		kind = "light"
+		dmg *= [1.0, 1.15, 1.45][clampi(combo, 0, 2)]
+	if weak:
+		dmg *= 0.6
+	var res := animals.melee(peer, origin, dir.normalized(), reach, dmg, kind, pn.get("crouching") == true)
+	if res.result != "":
+		_gain_xp(peer, "combat", 3.0 if res.result != "blocked" else 1.0)
+	if peer == Game.my_id():
+		attack_result(res.result, res.id, res.frac)
+	else:
+		attack_result.rpc_id(peer, res.result, res.id, res.frac)
+
+## Host -> attacker: what the strike did ("", hit, crit, sneak, blocked, guardbreak).
+@rpc("authority", "reliable")
+func attack_result(result: String, id: int, frac: float) -> void:
+	var me: Player = Game.local_player
+	if me and me.combat:
+		me.combat.on_result(result, id, frac)
+
+## Client parried enemy `id`'s blow: the host checks it and staggers it.
+@rpc("any_peer", "reliable")
+func request_parry(id: int) -> void:
+	if Game.is_server():
+		animals.parried(_sender(), id)
+
+## Host: an enemy blow reaches a player, who resolves block / parry / dodge.
+func strike_player(peer: int, enemy_id: int, dmg: float, from: Vector3, kind: String, msg: String) -> void:
+	if peer == Game.my_id():
+		on_strike(enemy_id, dmg, from, kind, msg)
+	elif pinfo.has(peer):
+		on_strike.rpc_id(peer, enemy_id, dmg, from, kind, msg)
+
+@rpc("authority", "reliable")
+func on_strike(enemy_id: int, dmg: float, from: Vector3, kind: String, msg: String) -> void:
+	var me: Player = Game.local_player
+	if me and me.combat:
+		me.combat.receive(enemy_id, dmg, from, kind, msg)
+	elif me:
+		me.damage(dmg, msg)
+
+## Combat clips are shown on everyone's copy of the player.
+@rpc("any_peer", "reliable")
+func request_player_anim(clip: String, speed: float, hold: float) -> void:
+	if not Game.is_server():
+		return
+	var peer := _sender()
+	for p in ready_peers:
+		if p != peer:
+			player_anim.rpc_id(p, peer, clip, speed, hold)
+	if peer != Game.my_id():
+		player_anim(peer, clip, speed, hold)
+
+@rpc("authority", "reliable")
+func player_anim(peer: int, clip: String, speed: float, hold: float) -> void:
+	var pn := player_node(peer) as Player
+	if pn and peer != Game.my_id() and pn.visual:
+		pn.visual.play_oneshot(clip, speed, hold)
+		if clip in ["slash_a", "slash_b", "lunge", "action", "punch", "hook"]:
+			Sfx.play_at("slash", pn.global_position + Vector3(0, 1.2, 0), -4.0)
 
 @rpc("any_peer", "reliable")
 func request_butcher(id: int) -> void:
@@ -1213,6 +1281,10 @@ func request_build(type: String, pos: Vector3, rot: float) -> void:
 			state = {"lit": true, "fuel": 120.0, "cook": 0.0}
 		"trap":
 			state = {"catch": ""}
+		"field":
+			state = {"crop": ""}
+	if b.has("work"):
+		state["build"] = 0
 	structures[sid] = {"t": type, "p": pos, "r": rot, "state": state}
 	if type == "storage":
 		inventories["s:%d" % sid] = Inventory.new(STORAGE_INV)
@@ -1277,6 +1349,10 @@ func _refresh_structure(sid: int) -> void:
 		var fire := n.find_child("Fire", true, false)
 		if fire:
 			fire.visible = s.state.get("lit", false)
+	if n and s.t == "field":
+		Farming.refresh(n, s.state)
+	if n and ItemDB.BUILDABLES[s.t].has("work"):
+		Buildings.show_progress(n, s)
 	if n and s.t == "trap":
 		var bag := n.get_node_or_null("Catch")
 		if s.state.get("catch", "") != "" and bag == null:
@@ -1316,9 +1392,14 @@ func request_structure(sid: int) -> void:
 						return
 				st.lit = true
 			_bcast("set_structure_state", [sid, st])
+		"field":
+			_field_action(peer, sid)
 		"shelter":
 			request_set_spawn_for(peer, s.p + Vector3(0, 0.3, 0.6))
 		"house":
+			if not Quests.complete(s):
+				_construct(peer, sid)
+				return
 			request_set_spawn_for(peer, s.p + Basis(Vector3.UP, s.r) * Vector3(0, 0.3, 0))
 		"trap":
 			if s.state.get("catch", "") == "":
@@ -1726,14 +1807,24 @@ func _tick_village() -> void:
 		return
 	var changed := false
 	if h == 0:
+		var old_season := Farming.season(int(village.get("day", 1)))
 		village.day = int(village.get("day", 1)) + 1
 		changed = true
+		var ns := Farming.season(int(village.day))
+		if ns != old_season:
+			_bcast("toast", [["İlkbahar geldi. Ekim zamanı!", "Yaz geldi. Ekinler hızla büyüyor.",
+				"Sonbahar geldi. Hasadını kaldır, kış yaklaşıyor.", "Kış geldi. Toprak dinleniyor; ekin büyümez."][ns]])
+	for fid in Farming.grow(structures, int(village.get("day", 1)), h):
+		_bcast("set_structure_state", [fid, structures[fid].state])
 	var vs: Dictionary = village.get("villagers", {})
 	var store := _village_storage()
 	if not vs.is_empty() and store != "" and h >= 7 and h < 19 and not village.get("hungry", false):
 		var inv: Inventory = inventories[store]
 		for id in vs:
 			var job: String = Quests.PEOPLE[id].get("job", "")
+			if job == "farm":
+				_farm_work(inv)
+				continue
 			if job == "" or h % int(Quests.JOBS[job].get("every", 1)) != 0:
 				continue
 			for k in Quests.JOBS[job].items:
@@ -1763,6 +1854,109 @@ func _tick_village() -> void:
 			changed = true
 	if changed:
 		_bcast("set_village", [village])
+
+## One round of building work on a blueprint (hammer swings).
+func _construct(peer: int, sid: int) -> void:
+	var s: Dictionary = structures[sid]
+	var st: Dictionary = s.state.duplicate()
+	var need := int(ItemDB.BUILDABLES[s.t].work)
+	var lv := Skills.level(pinfo[peer].skills, "building")
+	st.build = mini(need, int(st.build) + (2 if lv >= 6 else 1))
+	_gain_xp(peer, "building", 3.0)
+	_bcast("player_work", [peer, "chop"])
+	_bcast("play_sfx_at", ["build", s.p])
+	_bcast("set_structure_state", [sid, st])
+	if int(st.build) >= need:
+		_bcast("toast", ["%s tamamlandı!", [ItemDB.BUILDABLES[s.t].name]])
+		_bcast("set_village", [village])
+
+# ------------------------------------------------------------------ farming (host)
+
+func field_prompt(st: Dictionary) -> String:
+	var day := int(village.get("day", 1))
+	match Farming.stage(st):
+		0:
+			if Farming.season(day) == 3:
+				return tr("Tarla — Kışın ekin büyümez")
+			return tr("Tarla — Buğday ek [E] (%d tohum)") % Farming.SEEDS_TO_SOW
+		4:
+			return tr("Tarla — Hasat et [E]")
+	var pct := int(float(st.get("g", 0.0)) * 100.0)
+	if st.get("wet", false):
+		return tr("Tarla — Büyüyor %%%d (sulandı)") % pct
+	return tr("Tarla — Büyüyor %%%d · Sula [E] (dolu tulum)") % pct
+
+## Sow, water or harvest a field.
+func _field_action(peer: int, sid: int) -> void:
+	var s: Dictionary = structures[sid]
+	var st: Dictionary = s.state.duplicate()
+	var inv: Inventory = inventories[inv_key(peer)]
+	match Farming.stage(st):
+		0:
+			if Farming.season(int(village.get("day", 1))) == 3:
+				_toast_to(peer, "Kışın ekin büyümez. İlkbaharı bekle.")
+				return
+			if not inv.remove("grain_seed", Farming.SEEDS_TO_SOW):
+				_toast_to(peer, "Ekmek için %d buğday tohumu gerekli. (Tüccar Kubaba'da var.)", [Farming.SEEDS_TO_SOW])
+				return
+			st = {"crop": "wheat", "g": 0.0, "wet": false}
+			_gain_xp(peer, "farming", 4.0)
+			_bcast("player_work", [peer, "plant"])
+		4:
+			var mult := Skills.yield_mult(pinfo[peer].skills, "farming")
+			var got := {"grain": int(round(6 * mult)), "grain_seed": 4 + int(mult)}
+			for k in got:
+				inv.add(k, got[k])
+			_gain_to(peer, got)
+			_gain_xp(peer, "farming", 8.0)
+			st = {"crop": ""}
+			_bcast("player_work", [peer, "harvest"])
+		_:
+			if st.get("wet", false):
+				_toast_to(peer, "Tarla bugün sulandı. Büyüyor: %%%d", [int(float(st.g) * 100.0)])
+				return
+			if not inv.remove("water_skin", 1):
+				_toast_to(peer, "Sulamak için dolu bir su tulumu gerekli.")
+				return
+			inv.add("empty_skin", 1)
+			st.wet = true
+			_gain_xp(peer, "farming", 2.0)
+			_bcast("player_work", [peer, "water"])
+	_send_inv(inv_key(peer))
+	_bcast("set_structure_state", [sid, st])
+
+## A farmer villager, each working hour: harvests ripe fields into the village
+## store, sows bare ones from the store's seeds, waters what grows.
+func _farm_work(store: Inventory) -> void:
+	var day := int(village.get("day", 1))
+	for sid in structures:
+		var s: Dictionary = structures[sid]
+		if s.t != "field":
+			continue
+		var st: Dictionary = s.state.duplicate()
+		match Farming.stage(st):
+			4:
+				store.add("grain", 5)
+				store.add("grain_seed", 4)
+				st = {"crop": ""}
+			0:
+				if Farming.season(day) == 3 or not store.remove("grain_seed", Farming.SEEDS_TO_SOW):
+					continue
+				st = {"crop": "wheat", "g": 0.0, "wet": true}
+			_:
+				if st.get("wet", false):
+					continue
+				st.wet = true
+		_bcast("set_structure_state", [sid, st])
+		return    # one field per hour
+
+## Everyone: a player's work animation (sowing, watering, harvesting).
+@rpc("authority", "reliable")
+func player_work(peer: int, clip: String) -> void:
+	var pn := player_node(peer) as Player
+	if pn and pn.visual:
+		pn.visual.play_oneshot(clip, 1.4, 1.6)
+	Sfx.play_at("gather", pn.global_position if pn else Vector3.ZERO)
 
 func _start_raid(c: Vector3) -> void:
 	var n := clampi(2 + Quests.houses(structures) / 2, 2, 5)

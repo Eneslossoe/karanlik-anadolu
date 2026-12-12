@@ -37,6 +37,8 @@ const ITEMS := {
 		"weapon": 34.0, "reach": 2.3},
 	"salve":      {"name": "Şifalı Merhem", "stack": 10, "color": Color(0.45, 0.6, 0.35),
 		"food": 0.0, "water": 0.0, "heal": 40.0},
+	"grain_seed": {"name": "Buğday Tohumu", "stack": 50, "color": Color(0.8, 0.68, 0.4)},
+	"grain":      {"name": "Buğday Başağı", "stack": 50, "color": Color(0.9, 0.78, 0.42)},
 	"hide":       {"name": "Post",          "stack": 20, "color": Color(0.6, 0.5, 0.35)},
 	"wool":       {"name": "Yün",           "stack": 30, "color": Color(0.9, 0.88, 0.8)},
 }
@@ -52,6 +54,7 @@ const RECIPES := {
 	"arrow":      {"cost": {"wood": 1, "stone": 1, "fiber": 1}, "out": 5, "skill": "crafting"},
 	"cooked_meat": {"cost": {"raw_meat": 1, "wood": 1}, "out": 1, "skill": "crafting", "needs": "fire"},
 	"salve":      {"cost": {"berries": 3, "mushroom": 1, "fiber": 2}, "out": 1, "skill": "crafting", "needs": "fire"},
+	"flatbread":  {"cost": {"grain": 2, "wood": 1}, "out": 2, "skill": "farming", "needs": "fire"},
 }
 
 ## Placeable structures. "model" is an AssetLibrary id (or a Buildings
@@ -64,10 +67,12 @@ const BUILDABLES := {
 		"radius": 1.8, "foot": Vector2(2.6, 1.6)},
 	"storage":  {"name": "Ortak Depo", "cost": {"wood": 10, "fiber": 4}, "model": "storage",
 		"radius": 1.2, "foot": Vector2(1.4, 1.0)},
+	"field":    {"name": "Tarla",      "cost": {"wood": 4, "fiber": 2}, "model": "field",
+		"radius": 2.7, "foot": Vector2(4.2, 4.2)},
 	"trap":     {"name": "Kafes Tuzak", "cost": {"wood": 6, "fiber": 6}, "model": "Cage_Small",
 		"radius": 0.9, "foot": Vector2(1.0, 1.0), "unlock": "trap"},
 	"house":    {"name": "Kerpiç Ev",  "cost": {"wood": 30, "stone": 30, "fiber": 10}, "model": "house",
-		"radius": 3.2, "foot": Vector2(4.4, 4.4), "unlock": "house"},
+		"radius": 3.2, "foot": Vector2(4.4, 4.4), "unlock": "house", "work": 6},
 	"fence":    {"name": "Ahşap Çit",  "cost": {"wood": 4}, "model": "fence",
 		"radius": 0.9, "foot": Vector2(2.0, 0.3), "unlock": "house", "snap": true},
 	"wall":     {"name": "Taş Duvar",  "cost": {"stone": 10}, "model": "wall",
@@ -79,6 +84,8 @@ const TRADES := [
 	{"give": {"hide": 2}, "get": {"arrow": 10}},
 	{"give": {"raw_meat": 3}, "get": {"flatbread": 3}},
 	{"give": {"wool": 4}, "get": {"empty_skin": 1}},
+	{"give": {"berries": 6}, "get": {"grain_seed": 6}},
+	{"give": {"grain": 6}, "get": {"arrow": 10}},
 	{"give": {"hide": 5, "wool": 4}, "get": {"bronze_axe": 1}, "rep": 20},
 	{"give": {"hide": 5, "stone": 15}, "get": {"bronze_pick": 1}, "rep": 20},
 	{"give": {"hide": 8, "wool": 6}, "get": {"bronze_sword": 1}, "rep": 40},

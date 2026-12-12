@@ -51,7 +51,15 @@ func set_first_person(fp: bool) -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if fp \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
+var _flash := 0.0
+## Placeholder body: any one-shot clip shows as the overhead strike.
+func flash_action(t: float) -> void:
+	_flash = t
+
 func animate(delta: float, speed: float, on_floor: bool, action: float) -> void:
+	_flash = maxf(0.0, _flash - delta)
+	if _flash > 0.0:
+		action = minf(maxf(action, _flash), 0.45)
 	var amt := clampf(speed / 6.0, 0.0, 1.0)
 	_phase += delta * (4.0 + speed * 1.6) * (1.0 if amt > 0.05 else 0.0)
 	var sw := sin(_phase) * (0.35 + 0.45 * amt) * minf(amt * 4.0, 1.0)

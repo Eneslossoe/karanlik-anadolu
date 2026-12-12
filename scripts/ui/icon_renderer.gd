@@ -37,6 +37,9 @@ const SPECS := {
 	"house": ["b:house", Vector3(0, 30, 0), 1.0],
 	"fence": ["b:fence", Vector3(0, 30, 0), 1.0],
 	"wall": ["b:wall", Vector3(0, 30, 0), 1.0],
+	"grain": ["k:crops_wheatStageB", Vector3(0, 30, 0), 1.0],
+	"grain_seed": ["Bag", Vector3(0, 30, 0), 1.0],
+	"field": ["b:field", Vector3(0, 30, 0), 1.0],
 }
 
 var _vp: SubViewport
@@ -110,6 +113,11 @@ func _make(src: String) -> Node3D:
 		var wb: Node3D = load(W % src.substr(3)).instantiate()
 		CharacterModel._bronze(wb)
 		return wb
+	if src.begins_with("k:"):
+		var k: Node3D = load(Farming.DIR + src.substr(2) + ".glb").instantiate()
+		for gi in k.find_children("*", "GeometryInstance3D", true, false):
+			(gi as GeometryInstance3D).material_override = Farming.crop_material(true)
+		return k
 	if src.begins_with("b:"):
 		return Buildings.make_model(src.substr(2))
 	if src.begins_with("p:"):

@@ -29,6 +29,7 @@ var arm: SpringArm3D
 var cam: Camera3D
 var visual: CharacterModel
 var nameplate: Label3D
+var combat: PlayerCombat
 
 var _yaw := 0.0
 var _pitch := 0.0
@@ -93,6 +94,8 @@ func _ready() -> void:
 		arm.add_child(cam)
 		cam.current = true
 		_set_view(false)
+		combat = PlayerCombat.new(self)
+		add_child(combat)
 	else:
 		nameplate = Label3D.new()
 		nameplate.text = display_name
@@ -133,21 +136,55 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("toggle_camera"):
 		_set_view(not tpp)
-	elif event.is_action_pressed("interact") or (event.is_action_pressed("primary") and build_type == ""):
+	elif event.is_action_pressed("interact"):
 		if build_type != "":
 			confirm_build()
 		else:
 			interact()
-	elif event.is_action_pressed("primary") and build_type != "":
-		confirm_build()
+	elif event.is_action_pressed("primary"):
+		# Left click: place in build mode, work a resource you look at
+		# (tree, rock, bush), otherwise fight.
+		if build_type != "":
+			confirm_build()
+		elif _look_target is Interactable and _look_target.kind == "resource":
+			interact()
+		else:
+			_lmb_attack = true
+			combat.attack_pressed()
+	elif event.is_action_released("primary") and _lmb_attack:
+		_lmb_attack = false
+		combat.attack_released()
 	elif event.is_action_pressed("rotate_build") and build_type != "":
 		_ghost_rot += PI / 8.0
 	elif event.is_action_pressed("secondary") and build_type != "":
 		cancel_build()
+	elif event.is_action_pressed("secondary") or event.is_action_pressed("block"):
+		combat.block_pressed()
+	elif event.is_action_released("secondary") or event.is_action_released("block"):
+		combat.block_released()
+	elif event.is_action_pressed("dodge"):
+		combat.dodge()
+	elif event.is_action_pressed("lock_on") or (event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_MIDDLE):
+		combat.toggle_lock()
 	elif event.is_action_pressed("crouch"):
 		crouching = not crouching
 	elif event.is_action_pressed("attack"):
-		attack()
+		combat.attack_pressed()
+	elif event.is_action_released("attack"):
+		combat.attack_released()
+
+var _lmb_attack := false
+
+func set_yaw(y: float) -> void:
+	_yaw = y
+	rotation.y = y
+
+## Turns body and camera towards `y` by at most `step` radians.
+func turn_towards(y: float, step: float) -> void:
+	var diff := wrapf(y - _yaw, -PI, PI)
+	_yaw += clampf(diff, -step, step)
+	rotation.y = _yaw
 
 func add_look(d: Vector2) -> void:
 	if Settings.invert_y:
@@ -166,8 +203,9 @@ func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
 	if not Game.ui_blocking:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	combat.tick(delta)
 	var sprinting: bool = Input.is_action_pressed("sprint") and input.y < -0.2 and stats.stamina > 5.0 \
-		and not Game.ui_blocking
+		and not Game.ui_blocking and combat.move_mult() >= 1.0
 	if sprinting:
 		crouching = false
 	var speed := SPRINT if sprinting else (CROUCH if crouching else WALK)
@@ -179,9 +217,15 @@ func _physics_process(delta: float) -> void:
 	if swimming:
 		speed = 2.4 if sprinting else 1.7
 		crouching = false
+	speed *= combat.move_mult()
 	var accel := 10.0 if is_on_floor() or swimming else 2.5
-	velocity.x = lerpf(velocity.x, dir.x * speed, accel * delta)
-	velocity.z = lerpf(velocity.z, dir.z * speed, accel * delta)
+	var forced: Variant = combat.forced_velocity()
+	if forced != null:
+		velocity.x = (forced as Vector3).x
+		velocity.z = (forced as Vector3).z
+	else:
+		velocity.x = lerpf(velocity.x, dir.x * speed, accel * delta)
+		velocity.z = lerpf(velocity.z, dir.z * speed, accel * delta)
 	if swimming:
 		# Buoyancy: ease toward floating depth, bob a little, no fall damage.
 		var target := TerrainGen.WATER - FLOAT_DEPTH + sin(Time.get_ticks_msec() * 0.003) * 0.04
@@ -193,7 +237,8 @@ func _physics_process(delta: float) -> void:
 		if _air_vy < -11.0:
 			damage((-_air_vy - 11.0) * 8.0, "Düşerek yaralandın.")
 		_air_vy = 0.0
-		if Input.is_action_just_pressed("jump") and not Game.ui_blocking and stats.stamina > 8.0:
+		if Input.is_action_just_pressed("jump") and not Game.ui_blocking and stats.stamina > 8.0 \
+				and not combat.busy():
 			velocity.y = JUMP
 			stats.stamina -= 8.0
 			Sfx.play("jump", -8.0)
@@ -212,7 +257,7 @@ func _physics_process(delta: float) -> void:
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	_footsteps(hspeed * delta, true)
 	var in_water := swimming
-	visual.animate(delta, hspeed, is_on_floor(), _action_t, in_water, crouching)
+	visual.animate(delta, hspeed, is_on_floor(), _action_t, in_water, crouching, combat.blocking())
 	_update_held()
 	_update_target()
 	if build_type != "":
@@ -221,7 +266,8 @@ func _physics_process(delta: float) -> void:
 	if _send_t <= 0.0 and Game.world:
 		_send_t = SEND_RATE
 		Game.world.send_my_state(global_position, _yaw, _pitch, Vector4(hspeed,
-				(1.0 if is_on_floor() else 0.0) + (2.0 if crouching else 0.0) + (4.0 if in_water else 0.0),
+				(1.0 if is_on_floor() else 0.0) + (2.0 if crouching else 0.0) + (4.0 if in_water else 0.0)
+				+ (8.0 if combat.blocking() else 0.0),
 				_action_t, HELD_IDS.find(held)))
 	_stats_t -= delta
 	if _stats_t <= 0.0 and Game.world and not Game.is_server():
@@ -257,7 +303,7 @@ func _survival(delta: float, sprinting: bool) -> void:
 	elif sprinting:
 		stats.stamina = maxf(0.0, stats.stamina - 16.0 * delta)
 	else:
-		stats.stamina = minf(100.0, stats.stamina + 12.0 * delta)
+		stats.stamina = minf(100.0, stats.stamina + 14.0 * delta * (combat.regen_mult() if combat else 1.0))
 	if stats.hunger <= 0.0 or stats.thirst <= 0.0:
 		damage(0.4 * delta, "")
 	elif stats.hunger > 50.0 and stats.thirst > 50.0:
@@ -268,21 +314,29 @@ func _survival(delta: float, sprinting: bool) -> void:
 
 var invulnerable := false     ## promo reel / tools only
 
-func damage(amount: float, msg: String) -> void:
+## `react`: play the flinch here (combat plays its own reactions).
+## In a fight (`react` false) the blow speaks for itself: no feed message;
+## `msg` is still the cause shown if it kills you.
+func damage(amount: float, msg: String, react := true) -> void:
 	if invulnerable:
 		return
 	stats.health -= amount
 	if amount > 15.0:
 		shake(minf(amount / 60.0, 0.6))
 	if msg != "":
-		Game.toast(msg)
-		visual.play_oneshot("hit")
+		if react:
+			Game.toast(msg)
+			visual.play_oneshot("hit")
 		Sfx.play("hurt")
 	if stats.health <= 0.0:
 		_respawn(msg)
 
 func _respawn(cause := "") -> void:
 	Game.player_down.emit(cause)
+	if combat:
+		combat.lock_id = -1
+		combat.state = ""
+		visual.rotation.y = 0.0
 	global_position = spawn_point + Vector3(0, 0.5, 0)
 	velocity = Vector3.ZERO
 	visual.play_oneshot("getup")
@@ -308,7 +362,12 @@ func drink(amount: float) -> void:
 	Game.toast("Su içtin.")
 	Sfx.play("drink")
 
-func play_action() -> void:
+## Work swing. With a clip name (chop, harvest, plant...) the matching work
+## animation plays here and on the other players' screens.
+func play_action(clip := "") -> void:
+	if clip != "" and combat and visual and not combat.busy():
+		combat._anim(clip, 1.5, 0.75)
+		return
 	_action_t = 0.45
 
 ## Footstep sounds by distance travelled; stone in the village and on slopes.
@@ -367,24 +426,10 @@ func equip(id: String) -> void:
 	equip_pref = id
 	_update_held()
 
-## Swing at whatever is in front of you (animals). Resources use interact().
-## With a bow: shoot an arrow towards the crosshair.
+## A quick light strike (or a bow shot). Fighting itself lives in PlayerCombat.
 func attack() -> void:
-	if build_type != "" or _action_t > 0.0:
-		return
-	play_action()
-	if held == "bow" and Game.world:
-		var origin := global_position + Vector3(0, 1.5, 0)
-		var aim := cam.global_position - cam.global_basis.z * 120.0
-		var q := PhysicsRayQueryParameters3D.create(cam.global_position, aim)
-		q.exclude = [get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(q)
-		if not hit.is_empty():
-			aim = hit.position
-		Game.world._to_server("request_shoot", [origin, (aim - origin).normalized()])
-		return
-	if Game.world:
-		Game.world._to_server("request_attack", [global_position + Vector3(0, 1.0, 0), -global_basis.z, held])
+	combat.attack_pressed()
+	combat.attack_released()
 
 # ------------------------------------------------------------------ interaction
 
@@ -531,6 +576,6 @@ func _remote_update(delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, _net_yaw, clampf(delta * 12.0, 0.0, 1.0))
 	_footsteps(_net_anim.x * delta, int(_net_anim.y) & 1 != 0)
 	var flags := int(_net_anim.y)
-	visual.animate(delta, _net_anim.x, flags & 1 != 0, _net_anim.z, flags & 4 != 0, flags & 2 != 0)
+	visual.animate(delta, _net_anim.x, flags & 1 != 0, _net_anim.z, flags & 4 != 0, flags & 2 != 0, flags & 8 != 0)
 	var hi := int(_net_anim.w)
 	visual.hold(HELD_IDS[hi] if hi >= 0 and hi < HELD_IDS.size() else "")
