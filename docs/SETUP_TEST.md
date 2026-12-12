@@ -37,8 +37,11 @@
 | Shift | Koş (dayanıklılık harcar) |
 | Space | Zıpla |
 | C | Eğil (hayvanlar daha geç fark eder) |
-| E / sol tık | Etkileşim (topla, ye, iç, depo, yağma, yatak, avı kes) |
-| F | Saldır (elde silah ya da alet varsa onunla) |
+| E | Etkileşim (topla, ye, iç, depo, yağma, yatak, avı kes, tarla, inşaat) |
+| Sol tık / F | Saldır: bas = hafif (3 vuruşluk kombo), basılı tut = ağır darbe (gardı kırar). Kaynağa bakarken sol tık toplar |
+| Sağ tık / X | Blok (basılı tut). Düşman vurmadan hemen önce basarsan **savuşturma**; ardından vuruşun **karşı darbe** olur |
+| Q | Kaçın (yuvarlan; kısa süre dokunulmaz). Kırmızı "!" uyarılı darbeler bloklanmaz, kaçınılır |
+| T / orta tık | Hedefe kilitlen |
 | V | FPP ↔ TPP kamera |
 | Tab / I | Envanter, üretim ve beceriler |
 | B | İnşa menüsü (kamp ateşi, barınak, depo) |
@@ -48,7 +51,7 @@
 
 | 1–6 | Hızlı çubuk: yiyeceği ye / suyu iç / aleti kuşan |
 
-**Mobil:** sol yarıda kayan joystick (ileri sonuna kadar itince otomatik koşu, ayarlardan kapatılabilir), sağ yarıda sürükleyerek bakış; aynı anda birden çok parmak desteklenir. Butonlar: Saldır, Zıpla, Etkileşim, Koş, Eğil, Kamera, İnşa, Envanter, Menü; inşa modunda Koş ve Saldır yerine Döndür ve İptal çıkar. Hızlı çubuk yuvalarına ve ekrandaki etkileşim balonuna dokunulabilir. Pencere açıkken dokunmatik butonlar gizlenir. Android geri tuşu açık pencereyi kapatır, oyunda menüyü açar. Buton yerleri Ayarlar > Dokunmatik > Düzeni düzenle'den sürüklenerek değiştirilir.
+**Mobil:** sol yarıda kayan joystick (ileri sonuna kadar itince otomatik koşu, ayarlardan kapatılabilir), sağ yarıda sürükleyerek bakış; aynı anda birden çok parmak desteklenir. Butonlar: Saldır (bas / basılı tut), Blok, Kaçın, Kilitlen, Zıpla, Etkileşim, Koş, Eğil, Kamera, İnşa, Envanter, Menü; inşa modunda Koş ve Saldır yerine Döndür ve İptal çıkar. Hızlı çubuk yuvalarına ve ekrandaki etkileşim balonuna dokunulabilir. Pencere açıkken dokunmatik butonlar gizlenir. Android geri tuşu açık pencereyi kapatır, oyunda menüyü açar. Buton yerleri Ayarlar > Dokunmatik > Düzeni düzenle'den sürüklenerek değiştirilir.
 
 ## HUD ve hedefler
 Sol üstte sağlık, açlık, susuzluk ve dayanıklılık (20'nin altında yanıp söner); altında **HEDEF** kartı. Üstte pusula (yerleşim işaretli), sağ üstte saat. Hedefler sırayla: odun, taş, balta, kamp ateşi, su tulumu, mızrak, avlan, et pişir, barınak, yay + ok, depo. İlerleme dünya başına `user://goals.cfg` dosyasında tutulur. Envanterdeki **Hedefler** sekmesinde tüm liste görünür.

@@ -6,8 +6,10 @@ Prototipte **olmayanlar** ya da yarım kalanlar:
 - **Mağaralar:** salonlar haritanın dışında ayrı bir alan (giriş ışınlanma ile). Mağara içi keşif / labirent yok, tek salon.
 - **Boss müziği ve kükreme sesi:** ayrı müzik yok; vuruş sesleri ortak.
 - **Yay:** ok anında isabet eder (balistik yok), oklar yerden geri toplanmaz.
-- **Hayvanlar:** koyun ve domuz modellerinde yürüme animasyonu yok (kayarak hareket ediyorlar). Evcilleştirme, binme, balıkçılık, tarım yok.
-- **Oyuncu dövüşü:** blok/kaçınma tuşa bağlı değil. Oyuncular birbirine hasar vermiyor.
+- **Hayvanlar:** koyun ve domuz modellerinde yürüme animasyonu yok (kayarak hareket ediyorlar). Evcilleştirme, binme, balıkçılık yok.
+- **Oyuncu dövüşü (v0.6):** blok, savuşturma, kaçınma, kombo ve ağır darbe var. Kalkan yok (blok silahla yapılıyor); oyuncular birbirine hasar vermiyor; yönlü (KCD'deki gibi 5 yönlü) saldırı yok. Denge bir test botuyla ölçüldü, gerçek oyuncularla denenmedi.
+- **Tarım (v0.6):** tek ürün (buğday). Mevsimlerin görsel etkisi yok (kışın kar yağmıyor, yapraklar dökülmüyor); kışın açlık artmıyor.
+- **İnşaat (v0.6):** yalnızca kerpiç ev temelden emekle kurulur; diğer yapılar anında çıkar. Köylüler inşaata yardım etmiyor.
 - **Beceriler:** toplama/avlanma verimi ve hasarı etkiliyor; başka etkisi yok.
 - **Köy / görevler (v0.4):** 8 ana görev, 2 tekrarlanabilir yan görev, 6 takas. Köylüler kendi başına bina kurmuyor; işleri yalnızca ortak depoya kaynak taşımak. Haydutlar depoya yürüyüp çalıyor, yapıları yıkmıyor; kuşatma/yol bulma yok (çit ve duvarın etrafından dolanmazlar, içinden de geçmezler, takılabilirler).
 - **Oba halkı:** diyaloglar tek satır; seslendirme ve dudak animasyonu yok. Haydutlar oyuncu karakter modelinin koyu boyanmış hâli.

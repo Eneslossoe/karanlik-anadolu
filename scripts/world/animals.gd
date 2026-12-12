@@ -32,7 +32,7 @@ const TYPES := {
 		"stalker": 15.0, "msg": "Goblin bıçakladı!", "biome": "forest", "scale": 0.74,
 		"skin": Color(0.5, 0.78, 0.36), "weapon": "knife"},
 	# Tekgöz: Tepegöz's kin on the rocky ridge. Slow, hits like a falling tree.
-	"cyclops": {"name": "Tekgöz", "glb": "cyclops_rig", "hp": 520.0, "speed": 1.1, "run": 4.3,
+	"cyclops": {"name": "Tekgöz", "glb": "cyclops_rig", "hp": 340.0, "speed": 1.1, "run": 4.3,
 		"count": 5, "drops": {"raw_meat": 5, "hide": 3}, "aggressive": true, "bite": 24.0, "reach": 2.6,
 		"stalker": 14.0, "msg": "Tekgöz ezdi!", "biome": "rocky", "height": 2.5, "hit_r": 1.5, "hit_h": 1.4,
 		"box": Vector3(1.4, 2.3, 1.2)},

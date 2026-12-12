@@ -38,7 +38,7 @@ func run(m: Node) -> void:
 		return
 	print("[REEL] start frame=", Engine.get_frames_drawn())
 	var only: String = Game.arg_value("--reel-shots", "")
-	for sh in ["title", "world", "swim", "gather", "village", "nomads", "wolves", "goblins", "cyclops", "cave", "boss", "end"]:
+	for sh in ["title", "duel", "parry", "bandits", "cyclops_fight", "wolves_night", "farm", "build", "world", "boss_fight", "end"]:
 		if only != "" and not sh in only.split(","):
 			continue
 		print("[REEL] shot ", sh, " frame=", Engine.get_frames_drawn())
@@ -135,6 +135,7 @@ func _summon(type: String, p: Vector3, n: int, charge: bool) -> void:
 		a.home = q
 		a.yaw = atan2(p.x - q.x, p.z - q.z)
 		if charge:
+			a.hp = float(world.animals.TYPES[type].hp)
 			a.state = "charge"
 			a.target = Game.my_id()
 			a.timer = 30.0
@@ -148,18 +149,23 @@ func _swing(times: int, gap: float) -> void:
 		me.attack()
 		await _wait(gap)
 
-func _build_now(type: String, pos: Vector3, rot: float) -> void:
+func _build_now(type: String, pos: Vector3, rot: float, blueprint := false) -> int:
 	var sid: int = world.next_sid
 	world.next_sid += 1
 	pos.y = Buildings.fit(world.tg, type, pos, rot).x
 	var state := {}
 	if type == "campfire":
 		state = {"lit": true, "fuel": 999.0, "cook": 0.0}
+	elif type == "field":
+		state = {"crop": ""}
+	if ItemDB.BUILDABLES[type].has("work") and blueprint:
+		state["build"] = 0
 	world.structures[sid] = {"t": type, "p": pos, "r": rot, "state": state}
 	if type == "campfire":
 		world.inventories["f:%d" % sid] = Inventory.new(world.FIRE_INV)
 	world.add_structure(sid, world._structure_wire(sid))
 	world.play_sfx_at("build", pos)
+	return sid
 
 # ------------------------------------------------------------------ duel balance run
 
@@ -547,3 +553,294 @@ func _shot_end() -> void:
 	await _wait(0.6)
 	_caption("KARANLIK ANADOLU", "1–4 oyuncu co-op · Android ve PC", 4.8, true)
 	await _done(t)
+
+# ------------------------------------------------------------------ v0.6 reel: real fights
+
+var _bot: Node
+var _pop: Label
+var _cam_p := Vector3.ZERO
+var _cam_l := Vector3.ZERO
+
+## Big centred combat word ("SAVUŞTURMA!") for the reel, from PlayerCombat.
+func _build_pop() -> void:
+	if _pop:
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 61
+	add_child(layer)
+	_pop = UiTheme.title("", 92)
+	_pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pop.anchor_left = 0.0
+	_pop.anchor_right = 1.0
+	_pop.anchor_top = 0.3
+	_pop.anchor_bottom = 0.3
+	_pop.add_theme_constant_override("outline_size", 24)
+	_pop.modulate.a = 0.0
+	layer.add_child(_pop)
+	me.combat.feedback.connect(_on_feedback)
+
+func _on_feedback(text: String, c: Color) -> void:
+	if _bot == null:
+		return
+	_pop.text = text.to_upper()
+	_pop.add_theme_color_override("font_color", c.lightened(0.15))
+	_pop.pivot_offset = Vector2(_pop.size.x * 0.5, _pop.size.y * 0.5)
+	var tw := _pop.create_tween()
+	_pop.modulate.a = 1.0
+	_pop.scale = Vector2.ONE * 1.5
+	tw.tween_property(_pop, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.5)
+	tw.tween_property(_pop, "modulate:a", 0.0, 0.3)
+	if text == tr("Savuşturma!") or text == tr("Gardını kırdın!"):
+		# Slow motion on the big moments.
+		Engine.time_scale = 0.3
+		get_tree().create_timer(0.45, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+
+## Sends every hostile within r metres of p far away so a fight stays clean.
+func _clear_hostiles(p: Vector3, r: float) -> void:
+	for id in world.animals.animals:
+		var a: Dictionary = world.animals.animals[id]
+		if a.state == "dead" or a.has("cave"):
+			continue
+		if Animals._flat_dist(a.p, p) < r:
+			var far := _gp(-300.0 + randf() * 40.0, 300.0)
+			a.p = far
+			a.home = far
+			a.state = "idle"
+			a.timer = 60.0
+
+func _foe_pos(ids: Array) -> Vector3:
+	var fid: int = me.combat.focus_id()
+	var an: Dictionary = world.animals.animals
+	if fid < 0 or not an.has(fid) or an[fid].state == "dead":
+		var nd := INF
+		for id in ids:
+			if an.has(id) and an[id].state != "dead":
+				var d := Animals._flat_dist(an[id].p, me.global_position)
+				if d < nd:
+					nd = d
+					fid = id
+	if fid >= 0 and an.has(fid):
+		return an[fid].p
+	return me.global_position - me.global_basis.z * 4.0
+
+## Over-the-shoulder fight camera: behind the player, looking past them at the
+## foe, smoothed. `dist`/`h` frame it; `side` puts the player off-centre.
+func _track(delta: float, ids: Array, dist: float, h: float, side: float, snap := false) -> void:
+	var pp := me.global_position
+	var fp := _foe_pos(ids)
+	var to := Vector3(fp.x - pp.x, 0, fp.z - pp.z)
+	if to.length() < 0.3:
+		to = -me.global_basis.z
+	to = to.normalized()
+	var right := to.cross(Vector3.UP)
+	var want := pp - to * dist + right * side + Vector3(0, h, 0)
+	var look := pp.lerp(fp, 0.55) + Vector3(0, 1.1, 0)
+	if snap:
+		_cam_p = want
+		_cam_l = look
+	var k := 1.0 - exp(-5.0 * delta)
+	_cam_p = _cam_p.lerp(want, k)
+	_cam_l = _cam_l.lerp(look, k)
+	_set_cam(_cam_p, _cam_l)
+
+## A real fight played by the duel bot (the same AI rules as in the game).
+func _fight(type: String, n: int, wpn: String, p: Vector3, dur: float, title: String, sub: String,
+		dist := 4.6, h := 2.3, side := 1.4) -> void:
+	_build_pop()
+	_clear_hostiles(p, 60.0)
+	_place_player(p, 0.0)
+	var inv := world.my_inventory()
+	if inv.count(wpn) == 0:
+		inv.add(wpn, 1)
+	me.equip(wpn)
+	me.invulnerable = false
+	me.stats.health = 100.0
+	me.stats.stamina = 100.0
+	_summon(type, me.global_position, n, true)
+	var ids := []
+	for id in world.animals.animals:
+		var a: Dictionary = world.animals.animals[id]
+		if a.t == type and a.state == "charge" and a.target == Game.my_id():
+			ids.append(id)
+	_bot = load("res://scripts/dev/duel_bot.gd").new(me, world)
+	add_child(_bot)
+	_cam_on()
+	_track(0.0, ids, dist, h, side, true)
+	_caption(title, sub, minf(dur, 4.2))
+	var el := 0.0
+	var after := -1.0
+	while el < dur:
+		await get_tree().process_frame
+		var dt := get_process_delta_time()
+		el += dt
+		_track(dt, ids, dist, h, side)
+		me.stats.health = maxf(me.stats.health, 60.0)
+		me.stats.stamina = maxf(me.stats.stamina, 35.0)
+		var alive := 0
+		for id in ids:
+			if world.animals.animals[id].state != "dead":
+				alive += 1
+		if alive == 0 and after < 0.0:
+			after = el
+		if after >= 0.0 and el - after > 1.2:
+			break
+	_bot.queue_free()
+	_bot = null
+	Engine.time_scale = 1.0
+	me.combat.block_released()
+	me.invulnerable = true
+	for id in ids:
+		var a: Dictionary = world.animals.animals[id]
+		if a.state != "dead":
+			a.state = "idle"
+			a.atk = ""
+
+func _open_spot(c: Vector3, rad: float) -> Vector3:
+	var p := _gp(c.x, c.z)
+	var best_s := INF
+	for gx in range(-8, 9):
+		for gz in range(-8, 9):
+			var x := c.x + gx * 7.0
+			var z := c.z + gz * 7.0
+			if world.tg.river_dist(x, z) < 25.0 or world.tg.in_settlement(x, z, 8.0) or not _clear_spot(Vector3(x, 0, z), rad):
+				continue
+			var sl := 0.0
+			for o in [Vector2(-8, 0), Vector2(8, 0), Vector2(0, -10), Vector2(0, 10), Vector2.ZERO]:
+				sl += world.tg.slope_at(x + o.x, z + o.y)
+			if sl < best_s:
+				best_s = sl
+				p = _gp(x, z)
+	world.chunks.force_load_around(p)
+	return p
+
+func _shot_duel() -> void:
+	world.time_of_day = 12.5
+	var p := _open_spot(Vector3(-60, 0, -40), 9.0)
+	await _wait(0.3)
+	await _fight("goblin", 3, "bronze_sword", p, 9.0, "Gerçek Zamanlı Dövüş", "Hafif kombo · basılı tut: ağır darbe")
+
+func _shot_parry() -> void:
+	world.time_of_day = 15.0
+	var p := _open_spot(Vector3(40, 0, 60), 8.0)
+	await _wait(0.3)
+	await _fight("goblin", 1, "bronze_sword", p, 6.5, "Blokla · Savuştur · Karşı Vur",
+		"Doğru anda blok: savuşturma ve ölümcül karşı darbe", 3.4, 1.9, 1.1)
+
+func _shot_bandits() -> void:
+	world.time_of_day = 17.2
+	var p := _open_spot(Vector3(-20, 0, 120), 9.0)
+	await _wait(0.3)
+	await _fight("bandit", 2, "bronze_sword", p, 7.0, "Haydutlar Gard Alır", "Ağır darbe gardı kırar")
+
+func _shot_cyclops_fight() -> void:
+	world.time_of_day = 16.0
+	var p := _open_spot(Vector3(85, 0, -75), 12.0)
+	await _wait(0.3)
+	await _fight("cyclops", 1, "bronze_sword", p, 9.0, "Kırmızı Uyarı: Kaçın!",
+		"Devlerin ağır darbeleri bloklanmaz — yuvarlan", 6.2, 3.2, 1.8)
+
+func _shot_wolves_night() -> void:
+	world.time_of_day = 21.3
+	var p := _open_spot(Vector3(-20, 0, 20), 8.0)
+	await _wait(0.3)
+	await _fight("wolf", 3, "spear", p, 7.0, "Geceleri Kurtlar Avlanır", "Mızrağın menzili sürüyü uzak tutar")
+
+func _shot_farm() -> void:
+	world.time_of_day = 9.0
+	var c := _village_c + Vector3(14, 0, 6)
+	var sid := _build_now("field", c, 0.0)
+	var s: Dictionary = world.structures[sid]
+	var fp: Vector3 = s.p
+	_place_player(fp + Vector3(0, 0, 2.9), 0.0)
+	me.equip("")
+	me.set_yaw(0.0)
+	var orbit := _orbit(fp, 7.0, 3.4, 0.35, 1.25, 0.6, 7.6, 0.3)
+	await _wait(0.3)
+	_caption("Tarla Sür · Ek · Hasat Et", "Mevsimler döner; kışın toprak dinlenir", 7.2)
+	me.visual.play_oneshot("plant", 1.3, 1.2)
+	world.set_structure_state(sid, {"crop": "grain", "g": 0.05})
+	await _wait(1.3)
+	me.visual.play_oneshot("water", 1.3, 1.2)
+	world.set_structure_state(sid, {"crop": "grain", "g": 0.1, "wet": true})
+	await _wait(1.3)
+	for g in [0.35, 0.7, 1.0]:
+		world.time_of_day += 3.0
+		world.set_structure_state(sid, {"crop": "grain", "g": g, "wet": true})
+		await _wait(0.8)
+	world.time_of_day = 15.0
+	me.visual.play_oneshot("harvest", 1.3, 1.4)
+	await _wait(1.0)
+	world.set_structure_state(sid, {"crop": ""})
+	Game.item_gained.emit("grain", 6)
+	await _done(orbit)
+
+func _shot_build() -> void:
+	world.time_of_day = 15.5
+	var c := _village_c
+	var sid := _build_now("house", c + Vector3(-7, 0, -3), 0.3, true)
+	var s: Dictionary = world.structures[sid]
+	var hp: Vector3 = s.p
+	_place_player(hp + Vector3(0.5, 0, 3.6), 0.0)
+	me.equip("stone_axe")
+	me.set_yaw(atan2(-(hp.x - me.global_position.x), -(hp.z - me.global_position.z)))
+	var orbit := _orbit(hp, 10.0, 4.5, -0.9, 0.1, 1.5, 6.4, 0.3)
+	await _wait(0.3)
+	_caption("Köyünü Taş Taş Kur", "Önce temel, sonra emek · köylüler senin için çalışır", 6.0)
+	var need := int(ItemDB.BUILDABLES.house.work)
+	for i in need:
+		me.visual.play_oneshot("chop", 1.5, 0.75)
+		var st: Dictionary = s.state.duplicate()
+		st.build = i + 1
+		world.play_sfx_at("build", hp)
+		world.set_structure_state(sid, st)
+		await _wait(0.8)
+	await _done(orbit)
+
+func _shot_boss_fight() -> void:
+	var cid := "kara"
+	var spawn := Caves.boss_spot(cid) + Vector3(0, 0, 8.0)
+	var fill := OmniLight3D.new()
+	fill.light_color = Color(1.0, 0.75, 0.55)
+	fill.light_energy = 3.5
+	fill.omni_range = 18.0
+	world.add_child(fill)
+	fill.global_position = spawn + Vector3(1.5, 4.0, 3.0)
+	for id in world.animals.animals:
+		var b: Dictionary = world.animals.animals[id]
+		if b.t == "tepegoz":
+			b.p = Caves.boss_spot(cid)
+			world.animals.boss_roar(id)
+	await _fight_at_boss(spawn)
+	fill.queue_free()
+
+func _fight_at_boss(spawn: Vector3) -> void:
+	_build_pop()
+	_place_player(spawn, 0.0)
+	me.equip("bronze_sword")
+	me.invulnerable = false
+	var ids := []
+	for id in world.animals.animals:
+		var b: Dictionary = world.animals.animals[id]
+		if b.t == "tepegoz":
+			b.state = "charge"
+			b.target = Game.my_id()
+			b.timer = 30.0
+			ids.append(id)
+	_bot = load("res://scripts/dev/duel_bot.gd").new(me, world)
+	add_child(_bot)
+	_cam_on()
+	_track(0.0, ids, 6.4, 2.6, 1.8, true)
+	_caption("TEPEGÖZ", "Üç boss mağarası · son savaş", 5.0)
+	var el := 0.0
+	while el < 7.0:
+		await get_tree().process_frame
+		var dt := get_process_delta_time()
+		el += dt
+		_track(dt, ids, 6.4, 2.6, 1.8)
+		me.stats.health = maxf(me.stats.health, 60.0)
+		me.stats.stamina = maxf(me.stats.stamina, 35.0)
+	_bot.queue_free()
+	_bot = null
+	Engine.time_scale = 1.0
+	me.invulnerable = true
